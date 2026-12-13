@@ -519,6 +519,49 @@ class ServerBotDriverTest {
     }
 
     /**
+     * The production advance path. After a restart the session has forgotten who
+     * left, so the driver has to hand it the room's current members or a departed
+     * player is re-dealt on top of the joiner who took their seat (CARDS-DM).
+     */
+    @Test
+    fun advance_dealsOnlyCurrentRoomMembers_afterARestartForgotWhoLeft() = runTest {
+        val session = GameSession(random = Random(seed = 5))
+        fun seat(index: Int, id: String) = Seat(
+            index = index,
+            playerId = id,
+            displayName = id,
+            stack = 1_000,
+            seatStatus = SeatStatus.Active,
+            handParticipation = HandParticipation.Folded,
+        )
+        session.hydrate(
+            GameState(
+                settings = settings,
+                handNumber = 4,
+                buttonSeatIndex = 0,
+                seats = listOf(seat(0, "human-1"), seat(1, "departed")),
+                community = emptyList(),
+                street = BettingRound.Complete,
+                currentBetThisStreet = 0,
+                lastFullRaiseSize = 0,
+                actingSeatIndex = null,
+                deckRemaining = emptyList(),
+            ),
+        )
+        session.queueJoiner(SeatOccupant(seatIndex = 1, userId = "joiner", displayName = "Joiner", isBot = false))
+
+        val driver = unconfinedDriver(session, roomMembers = { setOf("human-1", "joiner") })
+        driver.start()
+        advanceUntilIdle()
+
+        assertEquals(5, session.state.value!!.handNumber)
+        assertEquals(
+            listOf(0 to "human-1", 1 to "joiner"),
+            session.state.value!!.seats.map { it.index to it.playerId },
+        )
+    }
+
+    /**
      * Build a driver whose collector runs on an [UnconfinedTestDispatcher] so the
      * `collectLatest` loop actually drives state changes under `advanceUntilIdle`.
      * A `StandardTestDispatcher`-backed `backgroundScope` doesn't reliably pump the
@@ -526,7 +569,11 @@ class ServerBotDriverTest {
      * but hides the cross-hand advance these tests exercise. Delays are zeroed so
      * the table advances without burning virtual time.
      */
-    private fun TestScope.unconfinedDriver(session: GameSession, stallTimeoutMs: Long = 5_000): ServerBotDriver =
+    private fun TestScope.unconfinedDriver(
+        session: GameSession,
+        stallTimeoutMs: Long = 5_000,
+        roomMembers: suspend () -> Set<String>? = { null },
+    ): ServerBotDriver =
         ServerBotDriver(
             session = session,
             scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)),
@@ -536,5 +583,6 @@ class ServerBotDriverTest {
             thinkDelay = { _, _, _ -> 0 },
             nextHandBeatMs = 0,
             stallTimeoutMs = stallTimeoutMs,
+            roomMembers = roomMembers,
         )
 }

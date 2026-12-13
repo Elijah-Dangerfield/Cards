@@ -233,6 +233,7 @@ class DefaultGameSessionRegistry(
     // tests can force busts / chops / side pots over the real wire. Returns null
     // in production → each hand deals a freshly shuffled deck.
     private val deckSource: (code: String, handNumber: Int) -> Deck? = { _, _ -> null },
+    private val roomMembership: RoomMembership = RoomMembership.Unknown,
 ) : GameSessionRegistry {
     // StateFlow (not ConcurrentHashMap) so subscribers can observe the
     // moment a session for their code shows up. The mutex serializes
@@ -278,9 +279,15 @@ class DefaultGameSessionRegistry(
         code: String,
         actorUserId: String,
         clientNonce: String,
-    ): IntentResult = findOrHydrate(code)
-        ?.requestNextHand(actorUserId, clientNonce)
-        ?: IntentResult.Rejected("no game session for room $code")
+    ): IntentResult {
+        val session = findOrHydrate(code) ?: return IntentResult.Rejected("no game session for room $code")
+        return session.requestNextHand(actorUserId, clientNonce, roomMembers = currentMembers(code))
+    }
+
+    private suspend fun currentMembers(code: String): Set<String>? =
+        Catching { roomMembership.memberIds(code) }
+            .onFailure { log.warn("Room membership read failed for room {}", code, it) }
+            .getOrNull()
 
     override suspend fun forfeitSeat(code: String, userId: String): IntentResult =
         peek(code)?.forfeitSeat(userId) ?: IntentResult.Accepted
@@ -435,6 +442,7 @@ class DefaultGameSessionRegistry(
                 ?: ::serverThinkDelayMs,
             clock = clock,
             nextHandBeatMs = nextHandBeatMs,
+            roomMembers = { currentMembers(code) },
         ).also { it.start() }
         turnTimerDrivers.remove(code)?.cancel()
         turnTimerDrivers[code] = TurnTimerDriver(session = session, scope = botDriverScope).also { it.start() }

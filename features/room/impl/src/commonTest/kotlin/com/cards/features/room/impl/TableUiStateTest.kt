@@ -61,6 +61,29 @@ class TableUiStateTest {
         assertTrue(sittingOut.isBusted, "Sat-out (NotDealt) with 0 stack reads as busted between hands")
     }
 
+    /**
+     * Room WQVY2D's snapshot carried seat indices [0,1,2,3,3,3]; the opponents row
+     * keys by index and crashed every client on open (CARDS-DM).
+     */
+    @Test
+    fun duplicateSeatIndices_projectOneSeatPerIndex() {
+        val ghost = seat(index = 3, stack = 1_000, participation = HandParticipation.InHand)
+        val table = activeFromSeats(
+            street = BettingRound.Flop,
+            seats = listOf(
+                seat(index = 0, stack = 1_000, participation = HandParticipation.InHand),
+                seat(index = 1, stack = 1_000, participation = HandParticipation.InHand),
+                seat(index = 2, stack = 1_000, participation = HandParticipation.InHand),
+                ghost,
+                ghost,
+                ghost.copy(playerId = "joiner"),
+            ),
+        )
+
+        assertEquals(listOf(0, 1, 2, 3), table.seats.map { it.index })
+        assertEquals("p3", table.seats.single { it.index == 3 }.userId)
+    }
+
     @Test
     fun shortLabel_compactlyFormatsChipAmounts() {
         assertEquals("Folded", PlayerAction.Fold.shortLabel())

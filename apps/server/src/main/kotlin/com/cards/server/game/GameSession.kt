@@ -518,12 +518,21 @@ class GameSession internal constructor(
      * via the nonce buffer). Stacks carry over; occupants with zero
      * stack are dropped from the next hand (busted out).
      *
+     * [roomMembers] is the room's current membership (humans and bots), read by
+     * the caller outside this session's lock. A returning seat whose player is no
+     * longer a member is not re-dealt. [removedPlayerIds] covers the same ground
+     * but lives only in memory, so after a restart a departed player came back as
+     * a ghost seat and collided with whoever had joined into their seat index
+     * (CARDS-DM). Null means the membership couldn't be read; the deal then falls
+     * back to [removedPlayerIds] alone.
+     *
      * Rejected if the current hand isn't yet `Complete` or fewer than
      * 2 occupants have chips remaining.
      */
     suspend fun requestNextHand(
         actorUserId: String,
         clientNonce: String,
+        roomMembers: Set<String>? = null,
     ): IntentResult = mutex.withLock {
         val current = _state.value
             ?: return@withLock IntentResult.Rejected("no hand to continue from")
@@ -537,6 +546,7 @@ class GameSession internal constructor(
 
         val returning = current.seats
             .filter { it.playerId != null && it.stack > 0 && it.playerId !in removedPlayerIds }
+            .filter { roomMembers == null || it.playerId in roomMembers }
             .map {
                 SeatOccupant(
                     seatIndex = it.index,
@@ -569,7 +579,7 @@ class GameSession internal constructor(
                 setAttribute(SpanAttrs.HandNumber, current.handNumber.toLong())
             },
         ) {
-            startHandLocked(occupants, settings)
+            startHandLocked(occupants, settings, roomMembers)
         }
         // Only a deal that happened consumes the queue. Clearing it up front
         // stranded the joiners a refused advance never seated: nothing re-queues
@@ -749,13 +759,15 @@ class GameSession internal constructor(
     }
 
     private suspend fun startHandLocked(
-        occupants: List<SeatOccupant>,
+        requestedOccupants: List<SeatOccupant>,
         settings: RoomSettings,
+        roomMembers: Set<String>? = null,
     ): IntentResult {
         val priorState = _state.value
         if (priorState != null && priorState.street != BettingRound.Complete) {
             return IntentResult.Rejected("hand already in progress")
         }
+        val occupants = oneOccupantPerSeat(requestedOccupants, roomMembers)
         if (occupants.size < 2) {
             return IntentResult.Rejected("need at least 2 occupants")
         }
@@ -824,6 +836,32 @@ class GameSession internal constructor(
         persistCheckpoint(result.state)
         result.events.forEach { _events.tryEmit(TracedGameEvent(it, origin)) }
         return IntentResult.Accepted
+    }
+
+    /**
+     * Every seat index and every player at most once. Duplicates used to reach the
+     * engine, get persisted, and ride every later hand, crashing every client at the
+     * table (CARDS-DM). A player listed twice keeps their first entry. Two players
+     * claiming one index resolve to the current room member when [roomMembers] says
+     * which that is, otherwise to the earlier entry, which is the seat already held
+     * last hand ([requestNextHand] lists returning seats before joiners).
+     */
+    private fun oneOccupantPerSeat(
+        occupants: List<SeatOccupant>,
+        roomMembers: Set<String>?,
+    ): List<SeatOccupant> {
+        val kept = occupants
+            .distinctBy { it.userId }
+            .groupBy { it.seatIndex }
+            .values
+            .map { claimants -> claimants.firstOrNull { roomMembers?.contains(it.userId) == true } ?: claimants.first() }
+        if (kept.size != occupants.size) {
+            val dropped = occupants.toMutableList()
+                .apply { kept.forEach { remove(it) } }
+                .map { "${it.userId}@${it.seatIndex}" }
+            log.warn("Dropped duplicate seat occupants {} before dealing, session={}", dropped, id)
+        }
+        return kept
     }
 
     /**

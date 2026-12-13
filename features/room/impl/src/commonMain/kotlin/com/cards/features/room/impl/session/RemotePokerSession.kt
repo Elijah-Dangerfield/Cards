@@ -6,6 +6,7 @@ import com.dangerfield.cards.libraries.game.ConnectionState
 import com.dangerfield.cards.libraries.gameplay.BettingRound
 import com.dangerfield.cards.libraries.gameplay.GameEvent
 import com.dangerfield.cards.libraries.gameplay.GameState
+import com.dangerfield.cards.libraries.gameplay.withUniqueSeats
 import com.dangerfield.cards.libraries.gameplay.PlayerIntent
 import com.dangerfield.cards.libraries.gameplay.RoomSettings
 import com.dangerfield.cards.libraries.rooms.ClientFrame
@@ -87,6 +88,8 @@ internal class RemotePokerSession(
 ) : PokerSession {
 
     private val logger = KLog.withTag("RemotePokerSession")
+
+    private var duplicateSeatsLoggedForHand: Int? = null
 
     private val _gameStateFlow = MutableStateFlow(emptyGameState)
     override val gameStateFlow: StateFlow<GameState> = _gameStateFlow.asStateFlow()
@@ -297,6 +300,18 @@ internal class RemotePokerSession(
         }
     }
 
+    private fun dropDuplicateSeats(snapshot: GameState): GameState {
+        val unique = snapshot.withUniqueSeats()
+        if (unique !== snapshot && duplicateSeatsLoggedForHand != snapshot.handNumber) {
+            duplicateSeatsLoggedForHand = snapshot.handNumber
+            logger.w {
+                "Snapshot for hand ${snapshot.handNumber} had duplicate seats; " +
+                    "indices=${snapshot.seats.map { it.index }}, kept ${unique.seats.size} of ${snapshot.seats.size}"
+            }
+        }
+        return unique
+    }
+
     private suspend fun collectGameplay() {
         handle.gameplayFrames.collect { frame ->
             // Debug: a "what reached the dispatcher" companion to the socket
@@ -314,6 +329,7 @@ internal class RemotePokerSession(
                                 "${_gameStateFlow.value.handNumber}/seq=${_gameStateFlow.value.lastSequence}"
                         }
                     } else {
+                        val incoming = dropDuplicateSeats(frame.state)
                         // Info once when the table goes from Loading to a real
                         // hand — marks "client had enough state to play," the
                         // readiness milestone in a session trail. Per-snapshot
@@ -323,18 +339,18 @@ internal class RemotePokerSession(
                         // A live-hand snapshot means the next hand dealt — clear any
                         // between-hands countdown (belt-and-suspenders alongside the
                         // server's NextHandCleared, in case it's dropped/raced).
-                        if (frame.state.street != BettingRound.Complete) {
+                        if (incoming.street != BettingRound.Complete) {
                             _nextHandCountdown.value = null
                         }
-                        _gameStateFlow.value = frame.state
-                        if (frame.state.seats.isNotEmpty()) {
-                            lastNonEmptyState = frame.state
-                            captureHandStartStack(frame.state)
+                        _gameStateFlow.value = incoming
+                        if (incoming.seats.isNotEmpty()) {
+                            lastNonEmptyState = incoming
+                            captureHandStartStack(incoming)
                         }
-                        if (wasLoading && frame.state.seats.isNotEmpty()) {
+                        if (wasLoading && incoming.seats.isNotEmpty()) {
                             logger.i {
-                                "Game state ready: hand=${frame.state.handNumber}, " +
-                                    "seats=${frame.state.seats.size}, acting=${frame.state.actingSeatIndex}"
+                                "Game state ready: hand=${incoming.handNumber}, " +
+                                    "seats=${incoming.seats.size}, acting=${incoming.actingSeatIndex}"
                             }
                         }
                     }

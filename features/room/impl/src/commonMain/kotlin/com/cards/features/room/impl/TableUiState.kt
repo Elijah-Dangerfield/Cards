@@ -17,6 +17,7 @@ import com.dangerfield.cards.libraries.gameplay.HandWinner
 import com.dangerfield.cards.libraries.gameplay.PlayerAction
 import com.dangerfield.cards.libraries.gameplay.Pot
 import com.dangerfield.cards.libraries.gameplay.Seat
+import com.dangerfield.cards.libraries.gameplay.withUniqueSeats
 import com.dangerfield.cards.libraries.cards.BotAvatarEmoji
 import com.dangerfield.cards.libraries.cards.DefaultLevelCurve
 import com.dangerfield.cards.libraries.cards.LevelCurve
@@ -192,18 +193,19 @@ sealed interface TableUiState {
              */
             waitingToBeDealtIn: Boolean = false,
         ): Active {
-            val committedThisStreet = gameState.seats.sumOf { it.contributedThisStreet }
-            val pot = committedThisStreet + gameState.pots.sumOf { it.amount }
-            val acting = gameState.actingSeatIndex
+            val state = gameState.withUniqueSeats()
+            val committedThisStreet = state.seats.sumOf { it.contributedThisStreet }
+            val pot = committedThisStreet + state.pots.sumOf { it.amount }
+            val acting = state.actingSeatIndex
             val isHumanTurn = acting == humanSeatIndex
-            val (sbIndex, bbIndex) = blindSeats(gameState)
+            val (sbIndex, bbIndex) = blindSeats(state)
             // At Complete the snapshot itself carries the showdown reveal: the
             // server keeps in-hand seats' hole cards visible and scrubs folders to
             // empty (GameStateScrub). Reveal off the snapshot so a hand that
             // resolved to Complete shows the showdown even if the transient
             // HandEnded event never reached us — lost, rolled out of the event
             // replay, or raced by the next hand's snapshot (MP-25).
-            val handComplete = gameState.street == BettingRound.Complete
+            val handComplete = state.street == BettingRound.Complete
             // Showdown reveal/winner state keys off the LIVE street, never the
             // lingering [lastWinners] transient. The next hand's Preflop snapshot
             // can be projected before the HandStarted event clears the previous
@@ -212,7 +214,7 @@ sealed interface TableUiState {
             // fresh deal. Once the snapshot is no longer Complete, the winners are
             // stale by definition and dropped.
             val effectiveWinners = lastWinners?.takeIf { handComplete }
-            val seats = gameState.seats.map { seat ->
+            val seats = state.seats.map { seat ->
                 val isHuman = seat.index == humanSeatIndex
                 SeatView.fromSeat(
                     seat = seat,
@@ -222,10 +224,10 @@ sealed interface TableUiState {
                     hideHoleCards = seat.index != humanSeatIndex && effectiveWinners == null && !handComplete,
                     revealedHoleCards = effectiveWinners?.revealedHoleCards?.get(seat.index),
                     lastAction = lastActionBySeat[seat.index],
-                    isDealer = seat.index == gameState.buttonSeatIndex,
+                    isDealer = seat.index == state.buttonSeatIndex,
                     isSmallBlind = seat.index == sbIndex,
                     isBigBlind = seat.index == bbIndex,
-                    street = gameState.street,
+                    street = state.street,
                     humanProfile = humanProfile,
                     seatBadge = badgeFor(
                         seat = seat,
@@ -234,24 +236,24 @@ sealed interface TableUiState {
                         botDifficultyLabel = botDifficultyLabel,
                         curve = curve,
                     ),
-                    handsAtTable = gameState.handNumber,
+                    handsAtTable = state.handNumber,
                 )
             }
-            val humanSeat = gameState.seats.firstOrNull { it.index == humanSeatIndex }
-            val legal = if (isHumanTurn && humanSeat != null) LegalActions.from(gameState, humanSeat) else null
+            val humanSeat = state.seats.firstOrNull { it.index == humanSeatIndex }
+            val legal = if (isHumanTurn && humanSeat != null) LegalActions.from(state, humanSeat) else null
             val humanFacesBet = humanSeat != null &&
                 humanSeat.handParticipation == HandParticipation.InHand &&
-                gameState.currentBetThisStreet > humanSeat.contributedThisStreet
-            val humanHandLabel = humanSeat?.let { previewHandLabel(it.holeCards, gameState.community) }
+                state.currentBetThisStreet > humanSeat.contributedThisStreet
+            val humanHandLabel = humanSeat?.let { previewHandLabel(it.holeCards, state.community) }
             val result = effectiveWinners?.let { ev ->
                 HandResultView(
                     winners = ev.winners,
                     board = ev.board,
                 )
-            } ?: synthesizeHandResult(gameState, handComplete)
+            } ?: synthesizeHandResult(state, handComplete)
             return Active(
-                street = gameState.street,
-                communityCards = gameState.community,
+                street = state.street,
+                communityCards = state.community,
                 pot = pot,
                 potCommittedThisStreet = committedThisStreet,
                 seats = seats,
@@ -261,19 +263,19 @@ sealed interface TableUiState {
                 humanFacesBet = humanFacesBet,
                 humanHandLabel = humanHandLabel,
                 handResult = result,
-                smallBlind = gameState.settings.smallBlind,
-                bigBlind = gameState.settings.bigBlind,
-                buyIn = gameState.settings.startingStack,
-                handNumber = gameState.handNumber,
-                buttonSeatIndex = gameState.buttonSeatIndex,
+                smallBlind = state.settings.smallBlind,
+                bigBlind = state.settings.bigBlind,
+                buyIn = state.settings.startingStack,
+                handNumber = state.handNumber,
+                buttonSeatIndex = state.buttonSeatIndex,
                 smallBlindSeatIndex = sbIndex,
                 bigBlindSeatIndex = bbIndex,
                 botDifficultyLabel = botDifficultyLabel,
                 practiceTierBotsPresent = practiceTierBotsPresent,
                 practiceTierBotsOnly = practiceTierBotsOnly,
                 subsidizedBotTable = subsidizedBotTable,
-                turnTimerSeconds = gameState.settings.turnTimerSeconds.takeIf { turnTimerEnforced },
-                turnSequence = gameState.lastSequence,
+                turnTimerSeconds = state.settings.turnTimerSeconds.takeIf { turnTimerEnforced },
+                turnSequence = state.lastSequence,
                 turnDeadlineEpochMs = turnDeadlineEpochMs,
                 waitingToBeDealtIn = waitingToBeDealtIn,
             )

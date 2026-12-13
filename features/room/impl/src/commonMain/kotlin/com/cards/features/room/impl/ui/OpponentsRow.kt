@@ -177,6 +177,10 @@ private fun ScrollingOpponentsRow(
         listState.animateScrollToItem(target, centeringOffset)
     }
 
+    // A duplicate key throws inside LazyRow, and one corrupted snapshot crash-looped
+    // every client at the table (CARDS-DM). Fall back to position keys rather than crash.
+    val keyBySeat = remember(opponents) { opponents.distinctBy { it.index }.size == opponents.size }
+
     LazyRow(
         state = listState,
         modifier = Modifier
@@ -194,7 +198,7 @@ private fun ScrollingOpponentsRow(
     ) {
         items(
             count = opponents.size,
-            key = { i -> opponents[i].index },
+            key = { i -> if (keyBySeat) opponents[i].index else i },
         ) { i ->
             val seat = opponents[i]
             Box(

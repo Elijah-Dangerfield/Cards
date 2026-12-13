@@ -95,6 +95,23 @@ class RemotePokerSessionTest : CoroutineTest() {
     }
 
     @Test
+    fun gameStateFlow_stripsDuplicateSeatsFromACorruptedSnapshot() = runUnitTest {
+        val handle = FakeRoomConnectionHandle()
+        val session = RemotePokerSession(handle)
+        val runJob = launch { session.run() }
+        advanceUntilIdle()
+
+        val server = sampleGameStateWithSeats(handNumber = 1)
+        val ghost = server.seats.last()
+        val corrupted = server.copy(seats = server.seats + ghost + ghost.copy(playerId = "joiner"))
+        handle.pushFrame(GameplayFrame.StateSnapshot(corrupted))
+        advanceUntilIdle()
+
+        assertEquals(server.seats, session.gameStateFlow.value.seats)
+        runJob.cancel()
+    }
+
+    @Test
     fun gameStateFlow_dropsSnapshotArrivingOutOfOrder_withinSameHand() = runUnitTest {
         // The transport doesn't guarantee snapshot order beyond the
         // engine's sequence numbers; an older snapshot landing after a
