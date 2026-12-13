@@ -811,9 +811,16 @@ class InMemoryRoomService(
             // no owner and nothing else deletes them. Anything still live (in
             // `rooms`) is excluded so a long-running game is never swept. Best-effort
             // — a DB hiccup here must not fail the in-memory sweep that already ran.
-            val orphansReaped = Catching { store.deleteStaleRooms(cutoff, keepCodes = rooms.keys.toSet()) }
-                .onFailure { log.warn("Durable stale-room sweep failed", it) }
-                .getOrNull() ?: 0
+            // Right after a restart nothing is loaded yet, so every persisted room
+            // looks orphaned. Wait until players have had the whole idle window to
+            // reconnect (which hydrates their room) before deleting any.
+            val orphansReaped = if (startedAt > cutoff) {
+                0
+            } else {
+                Catching { store.deleteStaleRooms(cutoff, keepCodes = rooms.keys.toSet()) }
+                    .onFailure { log.warn("Durable stale-room sweep failed", it) }
+                    .getOrNull() ?: 0
+            }
 
             RoomSweepResult(
                 membersReaped = membersReaped,

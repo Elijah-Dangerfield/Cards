@@ -1,0 +1,73 @@
+# Hourly sweep of abandoned rooms (PRODUCTION).
+#
+# Calls POST /v1/admin/sweep-rooms. It frees seats whose player has been
+# disconnected longer than STALE_ROOM_TTL_HOURS (6h by default), closes rooms
+# that leaves empty or bot-only (cashing out escrow through the normal teardown),
+# and deletes persisted rooms no live process owns.
+#
+# Why it exists: the per-disconnect reaper is an in-process timer, so a deploy
+# inside its 5-minute grace strands the room in Postgres with nobody to reap it.
+# Public room WQVY2D lived from 2026-11-15 to 2026-12-13 that way, kept taking
+# matchmade players, and its stale game state crashed one of them on every open
+# (Sentry CARDS-DM). The durable delete waits until the server has been up for
+# the whole TTL, so a sweep right after a deploy can't remove a room whose
+# players are still reconnecting. Standing tables are separate rows and are
+# never touched.
+#
+# No confirm gate, same reasoning as the message sweep: it only removes state
+# no connected player is using, and a cron cannot type PROD.
+#
+# Auth: CARDS_ADMIN_API_TOKEN_PROD, shared with the other prod admin endpoints.
+
+name: Sweep abandoned rooms (prod)
+
+on:
+  schedule:
+    - cron: '17 * * * *'   # hourly at :17 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: sweep-rooms-prod
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    name: Sweep
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call admin sweep endpoint
+        env:
+          ADMIN_TOKEN: ${{ secrets.CARDS_ADMIN_API_TOKEN_PROD }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "$ADMIN_TOKEN" ]; then
+            echo "::error::CARDS_ADMIN_API_TOKEN_PROD secret is not set"
+            exit 1
+          fi
+
+          response_file="$(mktemp)"
+          status=$(curl --silent --show-error --max-time 30 \
+            -o "$response_file" -w "%{http_code}" \
+            -X POST \
+            -H "X-Admin-Token: $ADMIN_TOKEN" \
+            https://cards-server-prod.fly.dev/v1/admin/sweep-rooms)
+
+          echo "HTTP $status"
+          cat "$response_file"
+          echo
+
+          {
+            echo "### Room sweep result"
+            echo
+            echo "- **HTTP:** $status"
+            echo
+            echo '```json'
+            jq . < "$response_file" 2>/dev/null || cat "$response_file"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$status" != "200" ]; then
+            echo "::error::Endpoint returned HTTP $status"
+            exit 1
+          fi

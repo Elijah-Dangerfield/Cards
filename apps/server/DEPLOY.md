@@ -372,9 +372,9 @@ config-refresh timeout), so idle cold-stops aren't a factor anymore — but
 any redeploy or crash still wipes live lobbies.
 
 **Seat sweep cadence matters.** Disconnects are common on mobile;
-without the sweep above wired up, abandoned seats block joiners. Make
-sure the disconnect-sweep cron is scheduled before inviting real
-users.
+without the sweep above wired up, abandoned seats block joiners. Prod runs it
+hourly from `.github/workflows/sweep-rooms-prod.yml` (since 2026-12-13,
+after a month-old public room crashed a player on every open).
 
 ## Server build slimming (`cards.serverOnly`)
 

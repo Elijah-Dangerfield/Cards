@@ -1047,6 +1047,20 @@ class InMemoryRoomServiceTest {
         assertEquals(2, result.orphanedRoomsReaped, "the store's reported count flows back out")
     }
 
+    @Test
+    fun sweepDisconnected_skipsDurableCleanup_untilProcessOutlivesTheIdleWindow() = runTest {
+        val clock = AdvanceableClock()
+        val store = RecordingRoomStore()
+        val service = InMemoryRoomService(clock = clock, random = Random(0L), store = store)
+
+        service.sweepDisconnected(maxIdle = 5.minutes)
+        assertTrue(store.deleteStaleCalls.isEmpty(), "a just-restarted process leaves persisted rooms for returning players")
+
+        clock.advance(6.minutes)
+        service.sweepDisconnected(maxIdle = 5.minutes)
+        assertEquals(1, store.deleteStaleCalls.size, "once players had the whole window to return, orphans are reclaimed")
+    }
+
     // ---------- room-closed listener (session teardown hook) ----------
 
     @Test
