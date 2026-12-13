@@ -5,6 +5,7 @@ import com.dangerfield.cards.libraries.gameplay.BettingRound
 import com.dangerfield.cards.libraries.gameplay.PlayerIntent
 import com.dangerfield.cards.libraries.gameplay.RoomSettings
 import com.dangerfield.cards.libraries.gameplay.scrubbedFor
+import com.dangerfield.cards.libraries.gameplay.withUniqueSeats
 import com.dangerfield.cards.server.domain.EntryBar
 import com.dangerfield.cards.server.domain.EquipmentRepository
 import com.dangerfield.cards.server.domain.ProgressionRepository
@@ -319,7 +320,7 @@ fun Route.roomSocketRoutes(
                                 session.tracedState
                                     .filterNotNull()
                                     .map { traced ->
-                                        val state = traced.state
+                                        val state = traced.state.withUniqueSeats()
                                         val viewerSeat = state.seats
                                             .firstOrNull { it.playerId == userIdString }
                                             ?.index ?: -1
