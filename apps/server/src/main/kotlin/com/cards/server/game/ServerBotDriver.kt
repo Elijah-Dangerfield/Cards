@@ -99,6 +99,9 @@ class ServerBotDriver(
     // the driver calls it stalled and re-drives. Generous next to the sub-second
     // engine apply so a slow persist never trips it; tests shrink it.
     private val stallTimeoutMs: Long = 5_000,
+    // Who is in the room right now, so the next deal leaves out anyone who left.
+    // Read here, outside the session lock. Null when the room can't be read.
+    private val roomMembers: suspend () -> Set<String>? = { null },
 ) {
     // playerId -> bot truth. Mutated only from the single collector coroutine
     // (drive loop) and from updateRoster; updateRoster runs before/around
@@ -302,7 +305,11 @@ class ServerBotDriver(
             name = "bot_next_hand",
             configure = { setAttribute(SpanAttrs.SessionId, session.id.toString()) },
         ) {
-            session.requestNextHand(advancer.playerId!!, "next:${session.id}:${state.handNumber}")
+            session.requestNextHand(
+                actorUserId = advancer.playerId!!,
+                clientNonce = "next:${session.id}:${state.handNumber}",
+                roomMembers = roomMembers(),
+            )
         }
         // A rejection here means the deal didn't happen and no fresh hand snapshot
         // will arrive to clear the client countdown (e.g. a race emptied the table).
