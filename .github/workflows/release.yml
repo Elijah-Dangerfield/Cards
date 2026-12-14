@@ -11,10 +11,13 @@
 #                           Play Console production track (full rollout),
 #                           creates Sentry release + uploads mappings.
 #                           Uploads AAB/APK artifacts to the GitHub Release.
-#   ios                   — builds IPA, uploads to TestFlight external group
-#                           "main", submits to App Store review with Apple's
-#                           phased release enabled, creates Sentry release +
-#                           uploads dSYMs. Uploads IPA artifact.
+#   ios                   — builds the IPA, uploads it to App Store Connect
+#                           without waiting for processing, creates Sentry
+#                           release + uploads dSYMs. Uploads IPA artifact.
+#   ios-submit            — waits for Apple's processing (up to 5h), then
+#                           TestFlight external group + App Store review with
+#                           Apple's phased release. Runs in parallel with
+#                           android, which no longer waits on iOS.
 #   attach-artifacts      — attaches all platform binaries to the GH Release.
 #
 # Side effects: HUGE. Real builds go to TestFlight external testers and into
@@ -50,7 +53,7 @@ on:
         default: false
         type: boolean
       skip_ios:
-        description: 'Skip the iOS job entirely — re-run Android alone after a partial failure without the ~90m iOS build'
+        description: 'Skip the iOS jobs entirely and run Android alone'
         required: false
         default: false
         type: boolean
@@ -105,13 +108,12 @@ jobs:
 
   android:
     name: Android AAB + Play submit
-    # Gate on iOS so a "Google shipped, Apple didn't" split can't happen by
-    # accident: Android runs only when iOS SUCCEEDED or was intentionally
-    # skipped (skip_ios). If iOS fails, Android is skipped too. To re-run
-    # Android alone after a partial failure, dispatch with skip_ios:true
-    # (skips the ~90m iOS build); to retry iOS alone, use skip_play_store:true.
-    needs: [resolve-tag, build-number, ios]
-    if: ${{ always() && needs.resolve-tag.result == 'success' && needs.build-number.result == 'success' && (needs.ios.result == 'success' || needs.ios.result == 'skipped') }}
+    # Runs alongside iOS rather than after it. Gating Android on iOS meant a
+    # slow Apple processing queue (0.9.1, 2026-12-13) held back a Play release
+    # that had nothing to do with it, and Apple review lags Play anyway. To
+    # retry one platform alone, dispatch with skip_ios:true or
+    # skip_play_store:true.
+    needs: [resolve-tag, build-number]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     outputs:
@@ -404,6 +406,10 @@ jobs:
     # even on public repos.
     runs-on: macos-26
     timeout-minutes: 90
+    outputs:
+      lane: ${{ steps.lane.outputs.lane }}
+      build_number: ${{ steps.upload.outputs.build_number }}
+      notes: ${{ steps.notes.outputs.notes }}
 
     env:
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -615,7 +621,7 @@ jobs:
           if [ "${{ inputs.skip_app_store }}" = "true" ] || [ "${{ steps.ios_first_release.outputs.is_first_release }}" = "true" ]; then
             echo "lane=beta" >> "$GITHUB_OUTPUT"
           else
-            echo "lane=release" >> "$GITHUB_OUTPUT"
+            echo "lane=release_upload" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Render release notes for the stores
@@ -662,7 +668,8 @@ jobs:
         # OOM history that sized this.
         run: ./gradlew :apps:compose:linkReleaseFrameworkIosArm64 -Dorg.gradle.jvmargs=-Xmx10g
 
-      - name: Build + release iOS
+      - name: Build + upload iOS
+        id: upload
         working-directory: apps/ios
         env:
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
@@ -678,6 +685,48 @@ jobs:
           path: apps/ios/build/*.ipa
           if-no-files-found: ignore
           retention-days: 90
+
+  ios-submit:
+    name: iOS wait for processing + TestFlight external + App Store submit
+    # Its own job so Apple's processing time (13 minutes to over 3 hours) never
+    # counts against the build job's timeout. If this fails, "Re-run failed
+    # jobs" retries the submission without rebuilding.
+    needs: [resolve-tag, ios]
+    if: ${{ needs.ios.result == 'success' && needs.ios.outputs.lane == 'release_upload' }}
+    runs-on: macos-26
+    timeout-minutes: 330
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+      TESTFLIGHT_EXTERNAL_GROUP: External Testers
+      TESTFLIGHT_CHANGELOG: ${{ needs.ios.outputs.notes }}
+      IOS_BUILD_NUMBER: ${{ needs.ios.outputs.build_number }}
+      IOS_PROCESSING_TIMEOUT_SECONDS: "18000"
+      FASTLANE_SKIP_UPDATE_CHECK: "1"
+      FASTLANE_HIDE_CHANGELOG: "1"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve-tag.outputs.tag }}
+
+      - name: Set up Ruby / Bundler
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+          bundler-cache: true
+          working-directory: apps/ios
+
+      - name: Wait for processing, then submit
+        working-directory: apps/ios
+        run: |
+          if [ -z "$IOS_BUILD_NUMBER" ]; then
+            echo "::error::The ios job reported no build number, so there is nothing to submit."
+            exit 1
+          fi
+          bundle exec fastlane release_submit
 
   attach-artifacts:
     name: Attach artifacts to GitHub Release
