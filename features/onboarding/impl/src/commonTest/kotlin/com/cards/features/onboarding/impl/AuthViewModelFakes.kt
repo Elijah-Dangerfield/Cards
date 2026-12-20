@@ -143,8 +143,8 @@ internal class FakeAuthRepository(
  * dismissing the native sheet; [errorMessage] models a hard native failure.
  */
 internal class FakeAppleSignInCoordinator(
-    private val credential: AppleSignInCredential? = null,
-    private val errorMessage: String? = null,
+    var credential: AppleSignInCredential? = null,
+    var errorMessage: String? = null,
 ) : AppleSignInCoordinator {
     override fun requestCredential(
         onComplete: (credential: AppleSignInCredential?, errorMessage: String?) -> Unit,

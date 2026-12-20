@@ -124,10 +124,13 @@ Two variants, both must pass:
 
 **State:** fresh install or signed-out, online.
 
-1. PickIdentity → "Continue with Apple" (or Google).
-2. On the platform sheet, tap Cancel.
+1. On Welcome, choose guest play, then go back before saving a name.
+2. Open email signup, return to Welcome and tap the Apple button.
+3. Cancel the Apple sheet and immediately tap the Apple button again. Repeat with Google.
 
-**Expected:** Returns to PickIdentity with no half-state. Re-tapping the OAuth button works cleanly. No crash, no spinner stuck on.
+**Expected:** Cancel returns to Welcome without an error. The second tap opens the sheet again.
+- If Apple fails, Welcome offers another attempt and keeps the guest and email options available. No system error codes appear.
+- If the connection drops during account exchange, check for a connection error. Reconnect and try again.
 
 ---
 

@@ -263,7 +263,11 @@ class OnboardingViewModel(
 
     private suspend fun OnboardingAction.handleOAuth(provider: OAuthProvider) {
         updateState { it.copy(oauthInFlight = provider, authError = null) }
-        when (val outcome = authRepository.signInWithOAuth(provider)) {
+        handleSignInOutcome(provider, authRepository.signInWithOAuth(provider))
+    }
+
+    private suspend fun OnboardingAction.handleSignInOutcome(provider: OAuthProvider, outcome: SignInOutcome) {
+        when (outcome) {
             is SignInOutcome.Success -> {
                 recordLegalConsent()
                 val authOutcome = authOutcomeClassifier.classify()
@@ -274,21 +278,20 @@ class OnboardingViewModel(
                 )
                 routeAfterSignIn(authOutcome)
             }
-            SignInOutcome.Cancelled -> updateState { it.copy(oauthInFlight = null) }
-            SignInOutcome.ProviderNotEnabled -> updateState {
-                it.copy(oauthInFlight = null, authError = OnboardingAuthError.OAuthProviderNotEnabled)
-            }
-            is SignInOutcome.NetworkError -> updateState {
-                it.copy(oauthInFlight = null, authError = OnboardingAuthError.OAuthNetworkError)
-            }
+            SignInOutcome.Cancelled -> resetSignIn()
+            SignInOutcome.ProviderNotEnabled -> resetSignIn(OnboardingAuthError.OAuthProviderNotEnabled)
+            is SignInOutcome.NetworkError -> resetSignIn(OnboardingAuthError.OAuthNetworkError)
             SignInOutcome.InvalidCredentials,
             is SignInOutcome.EmailNotConfirmed,
             is SignInOutcome.Unknown,
-            -> updateState {
-                it.copy(oauthInFlight = null, authError = OnboardingAuthError.OAuthFailed)
-            }
+            -> resetSignIn(
+                if (provider == OAuthProvider.Apple) OnboardingAuthError.AppleFailed else OnboardingAuthError.OAuthFailed,
+            )
         }
     }
+
+    private suspend fun OnboardingAction.resetSignIn(error: OnboardingAuthError? = null) =
+        updateState { it.copy(oauthInFlight = null, authError = error) }
 
     /**
      * Route a fresh (non-link) sign-in by its typed [AuthOutcome]:
@@ -338,18 +341,9 @@ class OnboardingViewModel(
             .logOnFailure { "Apple credential request failed" }
             .fold(
                 onSuccess = { credential ->
-                    if (credential == null) {
-                        // User dismissed the sheet — quiet no-op.
-                        updateState { it.copy(oauthInFlight = null) }
-                    } else {
-                        finishAppleSignIn(credential)
-                    }
+                    if (credential == null) resetSignIn() else finishAppleSignIn(credential)
                 },
-                onFailure = {
-                    updateState {
-                        it.copy(oauthInFlight = null, authError = OnboardingAuthError.OAuthFailed)
-                    }
-                },
+                onFailure = { resetSignIn(OnboardingAuthError.AppleFailed) },
             )
     }
 
@@ -379,38 +373,20 @@ class OnboardingViewModel(
                     }
                 }
                 LinkIdentityOutcome.AlreadyOnAnotherAccount -> signInApple(credential)
-                else -> failAppleSignIn()
+                LinkIdentityOutcome.Cancelled -> resetSignIn()
+                LinkIdentityOutcome.ProviderNotEnabled -> resetSignIn(OnboardingAuthError.OAuthProviderNotEnabled)
+                is LinkIdentityOutcome.NetworkError -> resetSignIn(OnboardingAuthError.OAuthNetworkError)
+                LinkIdentityOutcome.NotSignedIn,
+                is LinkIdentityOutcome.Unknown,
+                -> resetSignIn(OnboardingAuthError.AppleFailed)
             }
         } else {
             signInApple(credential)
         }
     }
 
-    /**
-     * Apple sign-in with no guest to link onto. `signInWithApple` either signs
-     * into a pre-existing Apple account OR mints a net-new one (Supabase creates
-     * on first Apple OIDC — e.g. after an account deletion left no session). We
-     * must NOT assume "existing": classify via [authOutcomeClassifier] exactly
-     * like [handleOAuth], so a net-new account runs through onboarding
-     * (PickIdentity + starter-grant reveal) instead of getting dumped cold on Home.
-     */
-    private suspend fun OnboardingAction.signInApple(credential: AppleSignInCredential) {
-        if (authRepository.signInWithApple(credential) !is SignInOutcome.Success) {
-            failAppleSignIn()
-            return
-        }
-        recordLegalConsent()
-        val outcome = authOutcomeClassifier.classify()
-        logger.logEvent(
-            "onboarding.auth_selected",
-            "method" to "apple",
-            "returning" to (outcome != AuthOutcome.SignedUp),
-        )
-        routeAfterSignIn(outcome)
-    }
-
-    private suspend fun OnboardingAction.failAppleSignIn() =
-        updateState { it.copy(oauthInFlight = null, authError = OnboardingAuthError.OAuthFailed) }
+    private suspend fun OnboardingAction.signInApple(credential: AppleSignInCredential) =
+        handleSignInOutcome(OAuthProvider.Apple, authRepository.signInWithApple(credential))
 
     private suspend fun OnboardingAction.handleContinueFromPickIdentity() {
         val action = this
@@ -759,6 +735,7 @@ sealed interface OnboardingAuthError {
     data object OAuthNetworkError : OnboardingAuthError
     /** OAuth invalid credentials / email-not-confirmed / unknown. */
     data object OAuthFailed : OnboardingAuthError
+    data object AppleFailed : OnboardingAuthError
 }
 
 /**

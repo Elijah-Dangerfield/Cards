@@ -8,6 +8,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.DpRect
 import com.dangerfield.cards.libraries.ui.PreviewContent
@@ -32,6 +33,29 @@ import kotlin.test.assertTrue
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(manifest = Config.NONE, sdk = [34])
 class OnboardingScreenTest {
+
+    @Test
+    @Config(qualifiers = "w412dp-h891dp")
+    fun welcome_appleFailure_showsRetryAndAcceptsAnotherTap() = runComposeUiTest {
+        val actions = mutableListOf<OnboardingAction>()
+        setContent {
+            PreviewContent {
+                OnboardingScreen(
+                    state = OnboardingState(
+                        step = OnboardingStep.Welcome,
+                        appleEnabled = true,
+                        googleEnabled = true,
+                        authError = OnboardingAuthError.AppleFailed,
+                    ),
+                    onAction = { actions.add(it) },
+                )
+            }
+        }
+        waitForIdle()
+        onNodeWithText("Couldn't sign in with Apple", substring = true).assertIsDisplayed()
+        onNodeWithText("Continue with Apple").assertIsDisplayed().performClick()
+        assertEquals(OnboardingAction.SignInWithApple, actions.single())
+    }
 
     @Test
     fun pickIdentity_postOAuth_rendersContentAtGuestPathPositions() = runComposeUiTest {

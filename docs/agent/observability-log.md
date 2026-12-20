@@ -1484,3 +1484,5 @@ Silence. -->
 - 2026-11-13 · CARDS-BS · todo: ENG-84 downgraded to P2 — all 8 events are Play pre-launch robots (two models, Android 11, no geo, no account, bursts on 10-22 and 10-26 only).
 - 2026-11-13 · CARDS-D6/D4/D5/DC · no-action — client-side timeouts and socket aborts. Server slow-request query shows only WebSocket lifetimes (`101 Switching Protocols ... in 500484ms` is CallLogging timing the whole socket), not slow handlers.
 - 2026-11-13 · grafana:sweep · no-action — A1–A8 all normal. 14d funnel: 74 installs saw onboarding, 66 completed (89%), 56 of those started a game. The leak is retention, not onboarding: of 181 accounts in 30d, 32 played past day 1 and 12 past day 7.
+
+- 2026-12-20 · [CARDS-CH](https://elijah-dangerfield.sentry.io/issues/7769561190/) · Correction to October 4. Apple's `ASAuthorizationError.h` defines 1000 as unknown and 1001 as cancelled. On December 19, Apple authorization failed before Downcard received a credential on iOS 0.9.1. The cause is unknown. Check the underlying error domain and code on recurrence.

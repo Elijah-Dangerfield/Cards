@@ -88,6 +88,7 @@ import com.dangerfield.cards.system.AppTheme
 import com.dangerfield.cards.system.Dimension
 import com.dangerfield.cards.system.Radii
 import cards.libraries.resources.generated.resources.Res
+import cards.libraries.resources.generated.resources.onboarding_auth_error_apple_failed
 import cards.libraries.resources.generated.resources.onboarding_auth_error_oauth_failed
 import cards.libraries.resources.generated.resources.onboarding_auth_error_oauth_network
 import cards.libraries.resources.generated.resources.onboarding_auth_error_oauth_provider_not_enabled
@@ -1028,6 +1029,7 @@ private fun OnboardingAuthError.message(): String = stringResource(
     when (this) {
         OnboardingAuthError.OAuthProviderNotEnabled -> Res.string.onboarding_auth_error_oauth_provider_not_enabled
         OnboardingAuthError.OAuthNetworkError -> Res.string.onboarding_auth_error_oauth_network
+        OnboardingAuthError.AppleFailed -> Res.string.onboarding_auth_error_apple_failed
         OnboardingAuthError.OAuthFailed -> Res.string.onboarding_auth_error_oauth_failed
     },
 )
@@ -1178,7 +1180,7 @@ private fun OnboardingScreenPreview_Welcome_AuthError() {
                 step = OnboardingStep.Welcome,
                 googleEnabled = true,
                 appleEnabled = true,
-                authError = OnboardingAuthError.OAuthFailed,
+                authError = OnboardingAuthError.AppleFailed,
             ),
             onAction = {},
         )

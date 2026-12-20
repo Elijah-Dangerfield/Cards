@@ -1,5 +1,6 @@
 package com.dangerfield.cards.features.onboarding.impl
 
+import app.cash.turbine.test
 import com.dangerfield.cards.libraries.cards.AppData
 import com.dangerfield.cards.libraries.cards.ChipsRepository
 import com.dangerfield.cards.libraries.cards.OnboardingAttempt
@@ -690,16 +691,80 @@ class OnboardingViewModelTest : CoroutineTest() {
     }
 
     @Test
-    fun appleSignIn_nativeFailure_surfacesOAuthFailed() = runUnitTest {
+    fun appleSignIn_exchangeOffline_showsConnectionError() = runUnitTest {
+        val auth = FakeAuthRepository(
+            appleSignInOutcome = SignInOutcome.NetworkError(RuntimeException("offline")),
+        )
         val vm = newVm(
-            appleCoordinator = FakeAppleSignInCoordinator(errorMessage = "ASAuthorization error"),
+            auth = auth,
+            appleCoordinator = FakeAppleSignInCoordinator(credential = sampleAppleCredential),
         )
 
         vm.takeAction(OnboardingAction.SignInWithApple)
         runCurrent()
 
-        assertEquals(OnboardingAuthError.OAuthFailed, vm.state.authError)
+        assertEquals(OnboardingAuthError.OAuthNetworkError, vm.state.authError)
         assertNull(vm.state.oauthInFlight)
+        assertEquals(OnboardingStep.Welcome, vm.state.step)
+    }
+
+    @Test
+    fun appleSignIn_guestLinkOffline_doesNotSwitchAccounts() = runUnitTest {
+        val auth = FakeAuthRepository(
+            initialAuthState = sampleAnonymousGuest,
+            linkAppleOutcome = LinkIdentityOutcome.NetworkError(RuntimeException("offline")),
+        )
+        val vm = newVm(
+            auth = auth,
+            appleCoordinator = FakeAppleSignInCoordinator(credential = sampleAppleCredential),
+        )
+
+        vm.takeAction(OnboardingAction.SignInWithApple)
+        runCurrent()
+
+        assertEquals(OnboardingAuthError.OAuthNetworkError, vm.state.authError)
+        assertNull(vm.state.oauthInFlight)
+        assertEquals(0, auth.appleSignInCalls)
+    }
+
+    @Test
+    fun appleSignIn_unknownNativeError_allowsRetryWithoutCreatingAGuest() = runUnitTest {
+        val apple = FakeAppleSignInCoordinator(
+            errorMessage = "com.apple.AuthenticationServices.AuthorizationError error 1000",
+        )
+        val auth = FakeAuthRepository(appleSignInOutcome = SignInOutcome.Success)
+        val cache = FakeAppCache()
+        val guest = FakeGuestAccountCreator()
+        val vm = newVm(cache = cache, auth = auth, creator = guest, appleCoordinator = apple)
+
+        vm.takeAction(OnboardingAction.ContinueAsGuest)
+        runCurrent()
+        vm.takeAction(OnboardingAction.Back)
+        runCurrent()
+        vm.eventFlow.test {
+            vm.takeAction(OnboardingAction.SignUp)
+            assertEquals(OnboardingEvent.NavigateToSignUp, awaitItem())
+        }
+        assertEquals(OnboardingStep.Welcome, vm.state.step)
+        vm.takeAction(OnboardingAction.SignInWithApple)
+        runCurrent()
+
+        assertEquals(OnboardingAuthError.AppleFailed, vm.state.authError)
+        assertNull(vm.state.oauthInFlight)
+        assertEquals(OnboardingStep.Welcome, vm.state.step)
+        assertFalse(cache.get().hasUserOnboarded)
+        assertEquals(0, auth.appleSignInCalls)
+        assertEquals(0, auth.linkAppleCalls)
+        assertEquals(0, guest.startCalls)
+
+        apple.errorMessage = null
+        apple.credential = sampleAppleCredential
+        vm.takeAction(OnboardingAction.SignInWithApple)
+        runCurrent()
+
+        assertNull(vm.state.authError)
+        assertEquals(1, auth.appleSignInCalls)
+        assertTrue(cache.get().hasUserOnboarded)
     }
 
     // ---------- AUTH-31: abandonment settles at re-entry, not at VM clear ----------

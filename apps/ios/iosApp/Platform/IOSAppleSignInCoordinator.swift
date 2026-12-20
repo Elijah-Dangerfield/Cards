@@ -23,6 +23,19 @@ class IOSAppleSignInCoordinator: NSObject, IdentityAppleSignInCoordinator {
     func requestCredential(
         onComplete: @escaping (IdentityAppleSignInCredential?, String?) -> Void
     ) {
+        guard self.delegate == nil else {
+            onComplete(nil, "Apple authorization already in progress")
+            return
+        }
+        guard let anchor = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .filter({ $0.activationState == .foregroundActive })
+            .compactMap({ $0.keyWindow })
+            .first(where: { !$0.isHidden && $0.rootViewController != nil }) else {
+            onComplete(nil, "No active window for Apple authorization")
+            return
+        }
+
         let rawNonce = IOSAppleSignInCoordinator.randomNonce()
         let hashedNonce = IOSAppleSignInCoordinator.sha256(rawNonce)
 
@@ -32,7 +45,8 @@ class IOSAppleSignInCoordinator: NSObject, IdentityAppleSignInCoordinator {
 
         let controller = ASAuthorizationController(authorizationRequests: [request])
         let delegate = AppleSignInDelegate(
-            rawNonce: rawNonce, // raw nonce travels back for Supabase
+            anchor: anchor,
+            rawNonce: rawNonce,
             onComplete: onComplete,
             onFinish: { [weak self] in self?.delegate = nil }
         )
@@ -84,44 +98,39 @@ private final class AppleSignInDelegate: NSObject, ASAuthorizationControllerDele
     ASAuthorizationControllerPresentationContextProviding {
 
     var controller: ASAuthorizationController?
+    private let anchor: ASPresentationAnchor
     private let rawNonce: String
     private var onComplete: ((IdentityAppleSignInCredential?, String?) -> Void)?
     private let onFinish: () -> Void
 
     init(
+        anchor: ASPresentationAnchor,
         rawNonce: String,
         onComplete: @escaping (IdentityAppleSignInCredential?, String?) -> Void,
         onFinish: @escaping () -> Void
     ) {
+        self.anchor = anchor
         self.rawNonce = rawNonce
         self.onComplete = onComplete
         self.onFinish = onFinish
     }
 
     func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
-        if let window = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .flatMap({ $0.windows })
-            .first(where: { $0.isKeyWindow }) {
-            return window
-        }
-        return UIApplication.shared.windows.first ?? UIWindow()
+        anchor
     }
 
     func authorizationController(
         controller: ASAuthorizationController,
         didCompleteWithAuthorization authorization: ASAuthorization
     ) {
-        defer { cleanup() }
-
         guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential else {
-            onComplete?(nil, "Missing Apple credential")
+            finish(nil, "Missing Apple credential")
             return
         }
 
         guard let tokenData = credential.identityToken,
               let identityToken = String(data: tokenData, encoding: .utf8) else {
-            onComplete?(nil, "Unable to decode Apple identity token")
+            finish(nil, "Unable to decode Apple identity token")
             return
         }
 
@@ -136,26 +145,33 @@ private final class AppleSignInDelegate: NSObject, ASAuthorizationControllerDele
             givenName: (givenName?.isEmpty ?? true) ? nil : givenName,
             familyName: (familyName?.isEmpty ?? true) ? nil : familyName
         )
-        onComplete?(result, nil)
+        finish(result, nil)
     }
 
     func authorizationController(
         controller: ASAuthorizationController,
         didCompleteWithError error: Error
     ) {
-        defer { cleanup() }
-
-        // User dismissed the sheet → (nil, nil): a quiet no-op on the Kotlin side.
         if let authError = error as? ASAuthorizationError, authError.code == .canceled {
-            onComplete?(nil, nil)
+            finish(nil, nil)
             return
         }
-        onComplete?(nil, error.localizedDescription)
+        // AuthorizationError.unknown (1000) can wrap a more specific cause.
+        // Only record domain and code. User info may contain account details.
+        let failure = error as NSError
+        var diagnostic = "\(failure.domain) error \(failure.code)"
+        if let cause = failure.userInfo[NSUnderlyingErrorKey] as? NSError {
+            diagnostic += " (\(cause.domain) error \(cause.code))"
+        }
+        finish(nil, diagnostic)
     }
 
-    private func cleanup() {
+    private func finish(_ credential: IdentityAppleSignInCredential?, _ error: String?) {
+        guard let complete = onComplete else { return }
         onComplete = nil
         controller = nil
+        // Kotlin can start another request synchronously when resumed.
         onFinish()
+        complete(credential, error)
     }
 }
