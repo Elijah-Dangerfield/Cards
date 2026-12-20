@@ -36,6 +36,9 @@ kotlin {
             // commonMain dep above).
             implementation(libs.google.play.billing.ktx)
         }
+        androidUnitTest.dependencies {
+            implementation(libs.robolectric)
+        }
         commonTest.dependencies {
             implementation(projects.libraries.flowroutines.testing)
             implementation(projects.libraries.billing)

@@ -249,12 +249,6 @@ counts over 7 days rather than 6 hours and is deliberately sticky. Remaining kno
 `no_data_state: OK`, so a total Loki outage reads healthy on every event-based rule. A "client
 telemetry has gone quiet" watchdog would cover them all at once, and does not exist.
 
-## ENG-84 [P2] — Play's pre-launch robots crash in the billing proxy activity
-
-**Problem:** CARDS-BS (`ProxyBillingActivity` started without its `PendingIntent`, NPE). All 8 events are **Play pre-launch test devices, not players**: only two models (OnePlus8Pro, HRY-LX1T), all Android 11, no geo, no account, fresh install each time, and they land in bursts on the days a release reaches Play review (10-22 for 0.6.0, 10-26 for 0.7.0), then never again. Nothing since 10-26.
-
-**Acceptance:** Confirm in Play Console → Pre-launch report for the next release. If the crash shows there, survive a restored or extras-less `ProxyBillingActivity` (process-death restore is the likely real-world route) so the report stays clean; if not, resolve CARDS-BS and drop this.
-
 ## ENG-87 [P2] — Nothing notices if client telemetry stops arriving at all
 
 **Problem:** Every event-based alert (A4, A5, A8) sets `no_data_state: OK`, which is right on its
