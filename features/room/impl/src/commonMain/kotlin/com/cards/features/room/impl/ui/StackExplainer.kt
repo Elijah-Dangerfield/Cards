@@ -15,14 +15,6 @@ import com.dangerfield.cards.system.AppTheme
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.ui.tooling.preview.Preview
 
-/**
- * Quick-reference modal opened by tapping the user's own chip stack number on
- * the bot table — explains where these chips come from and that they refill
- * on bust, so a new player isn't worried about "losing" them.
- *
- * [subsidized] swaps the practice "don't count for keeps" note for the public
- * disclosed-bot framing — real chips, keep what you win up to a daily limit.
- */
 @Composable
 internal fun StackExplainer(stack: Long, subsidized: Boolean, onDismiss: () -> Unit) {
     Dialog(

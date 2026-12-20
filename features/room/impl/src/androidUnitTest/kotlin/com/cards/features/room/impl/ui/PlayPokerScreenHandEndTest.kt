@@ -242,14 +242,8 @@ class PlayPokerScreenHandEndTest {
         onNodeWithText(BUST_TITLE).assertDoesNotExist()
     }
 
-    /**
-     * The public disclosed-bot table busts through the same dialog as practice,
-     * but the chips there are real and house-funded. The practice body ("chips
-     * against bots don't count for keeps") would be a false statement about a
-     * player's actual balance.
-     */
     @Test
-    fun subsidizedBotTableBust_saysTheChipsAreReal() = runComposeUiTest {
+    fun subsidizedBotTableBust_distinguishesWalletChipsFromPractice() = runComposeUiTest {
         renderScreen(subsidizedState(humanStack = 0, byFold = true))
 
         onNodeWithText(BUST_TITLE).assertIsDisplayed()
@@ -610,8 +604,8 @@ class PlayPokerScreenHandEndTest {
         const val REBUY_PENDING = "Buying back in…"
         const val BUST_TITLE = "You went bust"
         const val DEAL_ME_IN = "Deal me in"
-        const val BUST_PRACTICE_BODY = "don't count for keeps"
-        const val BUST_SUBSIDIZED_BODY = "Fresh stack on the house"
+        const val BUST_PRACTICE_BODY = "Practice chips refilled"
+        const val BUST_SUBSIDIZED_BODY = "Continuing won't refill your stack"
         const val SHOWDOWN_HEADLINE = "Showdown"
         const val WIN_HEADLINE = "You win"
         const val NEXT_HAND = "Next hand"

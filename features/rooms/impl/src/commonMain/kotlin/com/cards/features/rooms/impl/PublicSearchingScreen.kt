@@ -86,24 +86,6 @@ import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.ui.tooling.preview.Preview
 
-/**
- * Public Searching / matchmaking screen — the honest, real-humans-first search.
- *
- * Faces, driven entirely by [PublicSearchingState.phase]:
- *  - **Searching:** the radar, a found-count, and reassuring copy that rotates
- *    every few seconds so the wait feels alive (we genuinely look for people).
- *    While we wait alone, a disclosed "play bots now" option sits under the
- *    buy-in card so nobody has to sit out the whole window to get a game.
- *  - **Joined:** the pre-deal lobby — the find matched us onto a table with
- *    players already there, so show the seat grid until the server deals.
- *  - **BotFallbackOffer:** the honest "we couldn't find anyone — that's on us"
- *    panel. Play disclosed bots for real chips (they step aside the moment a
- *    real player joins), keep waiting, or bow out.
- *  - **JoiningBots:** a brief "setting up your table" beat while the bots seat.
- *
- * Navigation (hand-off to the live table, leaving) is the entry point's job via
- * the VM's events; this screen only renders state + forwards actions.
- */
 @Composable
 fun PublicSearchingScreen(
     state: PublicSearchingState,
@@ -134,7 +116,7 @@ fun PublicSearchingScreen(
             when {
                 state.error != null -> ErrorContent(state.error, onAction)
                 state.phase == SearchPhase.Joined -> JoinedTableContent(state, onAction)
-                state.phase == SearchPhase.BotFallbackOffer -> BotFallbackContent(state.subsidyNotice, onAction)
+                state.phase == SearchPhase.BotFallbackOffer -> BotFallbackContent(state, onAction)
                 state.phase == SearchPhase.JoiningBots -> JoiningBotsContent()
                 else -> SearchingContent(state, onAction)
             }
@@ -152,13 +134,6 @@ private fun ColumnScope.SearchingContent(
     MatchmakingRadar(reduceMotion = isReduceMotionEnabled())
 
     Spacer(Modifier.height(Dimension.D900))
-    // A single line carries the wait: it opens on a steady "looking for players"
-    // message, then begins rotating the reassurance copy after a beat so the wait
-    // feels alive without a second static line repeating the same idea.
-    //
-    // Unless the server has told us the lobby is empty, in which case the
-    // rotation would be asking for patience on a table that is not coming. Say
-    // what is true and stop rotating.
     if (state.lobbyLooksEmpty) {
         Text(
             text = stringResource(Res.string.public_searching_nobody_online),
@@ -174,7 +149,7 @@ private fun ColumnScope.SearchingContent(
     Spacer(Modifier.weight(1f))
 
     BuyInRangeCard(state.minBuyIn, state.maxBuyIn)
-    AnimatedVisibility(visible = state.canPlayBotsNow) {
+    AnimatedVisibility(visible = state.waitingAlone) {
         PlayBotsNowContent(state.subsidyNotice, onAction)
     }
     Spacer(Modifier.height(Dimension.D400))
@@ -194,6 +169,10 @@ private fun PlayBotsNowContent(
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Spacer(Modifier.height(Dimension.D600))
+        if (subsidyNotice?.exhausted == true) {
+            SubsidyNoticeCard(subsidyNotice)
+            return@Column
+        }
         Text(
             text = stringResource(Res.string.public_searching_bots_now_hint),
             typography = AppTheme.typography.Body.B400,
@@ -334,14 +313,9 @@ private fun RotatingReassurance() {
 
 @Composable
 private fun ColumnScope.BotFallbackContent(
-    subsidyNotice: SubsidyNotice?,
+    state: PublicSearchingState,
     onAction: (PublicSearchingAction) -> Unit,
 ) {
-    // Honest no-results empty state (ROOM-9): a calm centered message rather than
-    // a promo-gradient banner. The headline owns the "we couldn't find anyone"
-    // truth; the body frames playing bots as the offered next step, with the
-    // subsidy disclosure kept legible underneath. Action hierarchy: keep waiting
-    // (the honest default) is primary, playing bots is the secondary offer.
     Spacer(Modifier.weight(1f))
     Text(
         text = stringResource(Res.string.public_searching_offer_title),
@@ -350,17 +324,19 @@ private fun ColumnScope.BotFallbackContent(
         textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth(),
     )
-    Spacer(Modifier.height(Dimension.D300))
-    Text(
-        text = stringResource(Res.string.public_searching_offer_body),
-        typography = AppTheme.typography.Body.B500,
-        color = AppTheme.colors.contentSecondary,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth(),
-    )
-    if (subsidyNotice != null) {
+    if (state.canOfferBots) {
+        Spacer(Modifier.height(Dimension.D300))
+        Text(
+            text = stringResource(Res.string.public_searching_offer_body),
+            typography = AppTheme.typography.Body.B500,
+            color = AppTheme.colors.contentSecondary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    if (state.subsidyNotice != null) {
         Spacer(Modifier.height(Dimension.D500))
-        SubsidyNoticeCard(subsidyNotice)
+        SubsidyNoticeCard(state.subsidyNotice)
     }
     Spacer(Modifier.weight(1f))
 
@@ -370,13 +346,15 @@ private fun ColumnScope.BotFallbackContent(
     ) {
         Text(stringResource(Res.string.public_searching_offer_keep_waiting))
     }
-    Spacer(Modifier.height(Dimension.D400))
-    ButtonSecondary(
-        onClick = { onAction(PublicSearchingAction.PlayBots) },
-        style = ButtonStyle.Outlined,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text(stringResource(Res.string.public_searching_offer_play_bots))
+    if (state.canOfferBots) {
+        Spacer(Modifier.height(Dimension.D400))
+        ButtonSecondary(
+            onClick = { onAction(PublicSearchingAction.PlayBots) },
+            style = ButtonStyle.Outlined,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(Res.string.public_searching_offer_play_bots))
+        }
     }
     Spacer(Modifier.height(Dimension.D400))
     ButtonGhost(
@@ -454,7 +432,7 @@ private fun ColumnScope.ErrorContent(
 @Composable
 private fun SubsidyNoticeCard(notice: SubsidyNotice) {
     Text(
-        text = if (notice.remaining <= 0) {
+        text = if (notice.exhausted) {
             stringResource(Res.string.public_searching_offer_subsidy_exhausted)
         } else {
             stringResource(Res.string.public_searching_offer_subsidy_remaining, formatThousands(notice.remaining))
@@ -545,6 +523,22 @@ private fun PublicSearchingBotsNowNearCapPreview() {
                 maxBuyIn = 25_000,
                 waitingTableReady = true,
                 subsidyNotice = SubsidyNotice(remaining = 1_500, cap = 10_000),
+            ),
+            onAction = {},
+        )
+    }
+}
+
+@Preview
+@Composable
+private fun PublicSearchingBotsNowExhaustedPreview() {
+    PreviewContent {
+        PublicSearchingScreen(
+            state = PublicSearchingState(
+                minBuyIn = 1_000,
+                maxBuyIn = 25_000,
+                waitingTableReady = true,
+                subsidyNotice = SubsidyNotice(remaining = 0, cap = 10_000),
             ),
             onAction = {},
         )

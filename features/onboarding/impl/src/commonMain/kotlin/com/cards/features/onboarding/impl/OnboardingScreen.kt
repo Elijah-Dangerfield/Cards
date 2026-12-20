@@ -106,7 +106,7 @@ import cards.libraries.resources.generated.resources.onboarding_grant_cta
 import cards.libraries.resources.generated.resources.onboarding_grant_eyebrow
 import cards.libraries.resources.generated.resources.onboarding_grant_feature_friends_bots
 import cards.libraries.resources.generated.resources.onboarding_grant_feature_play_money
-import cards.libraries.resources.generated.resources.onboarding_grant_feature_tournaments
+import cards.libraries.resources.generated.resources.onboarding_grant_feature_achievements
 import cards.libraries.resources.generated.resources.onboarding_grant_footer
 import cards.libraries.resources.generated.resources.onboarding_grant_offline_subtitle
 import cards.libraries.resources.generated.resources.onboarding_grant_subtitle
@@ -994,7 +994,7 @@ private fun GrantFeaturePills() {
             GrantFeaturePill("🃏", stringResource(Res.string.onboarding_grant_feature_play_money))
             GrantFeaturePill("👥", stringResource(Res.string.onboarding_grant_feature_friends_bots))
         }
-        GrantFeaturePill("🏆", stringResource(Res.string.onboarding_grant_feature_tournaments))
+        GrantFeaturePill("🏆", stringResource(Res.string.onboarding_grant_feature_achievements))
     }
 }
 

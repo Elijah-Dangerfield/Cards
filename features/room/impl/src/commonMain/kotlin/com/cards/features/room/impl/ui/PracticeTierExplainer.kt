@@ -17,23 +17,6 @@ import com.dangerfield.cards.system.Dimension
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.ui.tooling.preview.Preview
 
-/**
- * Explains the "Practice tier · bots present" label — opened by tapping the
- * pill and auto-shown once at game start so the player knows the cost before
- * they play. A bot-stacked / under-filled MP table halves XP (0.5x) and locks
- * multiplayer-only achievements; this dialog says so in plain language instead
- * of leaving the pill a silent downgrade.
- *
- * [subsidized] (a public disclosed-bot table where chips are real) swaps the
- * main body off the "the hand counts as practice" framing — which contradicts
- * chips being at stake — onto one that only halves XP / locks MP achievements
- * and says the chips are real. True practice tables keep the original body.
- *
- * When [botsOnly] (the local player is the only human at the table) it adds a
- * chips line: normally that real chips aren't at stake (private practice bots),
- * but when [subsidized] that you keep what you win against the bots, up to a
- * daily limit — the house-funded subsidy.
- */
 @Composable
 internal fun PracticeTierExplainer(
     botsOnly: Boolean,

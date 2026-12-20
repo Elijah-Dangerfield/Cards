@@ -47,12 +47,9 @@ import kotlin.time.TimeSource
  *     counts *other connected humans*, so the screen can honestly say "still
  *     looking" vs "someone joined". The instant the server deals the first hand
  *     (room flips to Playing) we hand off to the live table.
- *  4. While genuinely waiting alone the player can choose disclosed bots right
- *     away ([PublicSearchingState.canPlayBotsNow]); most people leave long
- *     before a minute is up. If the long search window ([SEARCH_WINDOW]) elapses
- *     with nobody else here, we also surface the honest disclosed-bot offer
- *     rather than force it: "we couldn't find anyone — play bots for real, and
- *     they'll step aside the moment a real player shows up."
+ *  4. While waiting alone, players can opt into bots before or after the timeout.
+ *     The server checks the last 24 hours of bot winnings when seating a player.
+ *     Hide the offer only when we know the player has hit that limit.
  *
  * Resilience: if the table is GC'd mid-search (e.g. a server restart), the old
  * room code is dead, so we silently re-find rather than trying to reconnect to a
@@ -272,7 +269,9 @@ class PublicSearchingViewModel(
                 // Only offer bots if we're genuinely alone. If a human is here the
                 // table is dealing (or about to) and the offer would be wrong.
                 if (state.phase == SearchPhase.Searching && state.realPlayersFound == 0) {
-                    logger.logEvent("matchmaking.bot_offer_shown", "wait_ms" to waitMs())
+                    if (state.canOfferBots) {
+                        logger.logEvent("matchmaking.bot_offer_shown", "wait_ms" to waitMs())
+                    }
                     updateState { it.copy(phase = SearchPhase.BotFallbackOffer) }
                     loadSubsidyBudget()
                 }
@@ -281,7 +280,7 @@ class PublicSearchingViewModel(
             is PublicSearchingAction.SubsidyBudgetLoaded -> action.run {
                 val budget = (action.outcome as? SubsidyBudgetOutcome.Success) ?: return@run
                 subsidyBudgetLoaded = true
-                if (budget.remaining < budget.cap) {
+                if (budget.remaining <= 0 || budget.remaining < budget.cap) {
                     updateState {
                         it.copy(subsidyNotice = SubsidyNotice(remaining = budget.remaining, cap = budget.cap))
                     }
@@ -325,13 +324,17 @@ class PublicSearchingViewModel(
             }
 
             PublicSearchingAction.KeepWaiting -> action.run {
-                logger.logEvent("matchmaking.bot_offer_declined", "next" to "keep_waiting")
+                if (state.canOfferBots) {
+                    logger.logEvent("matchmaking.bot_offer_declined", "next" to "keep_waiting")
+                }
                 updateState { it.copy(phase = SearchPhase.Searching, error = null) }
                 armTimeout()
             }
 
             PublicSearchingAction.TryAgainLater -> {
-                logger.logEvent("matchmaking.bot_offer_declined", "next" to "leave")
+                if (state.canOfferBots) {
+                    logger.logEvent("matchmaking.bot_offer_declined", "next" to "leave")
+                }
                 leaveAndExit()
             }
 
@@ -345,6 +348,7 @@ class PublicSearchingViewModel(
      * identical; only `trigger` tells them apart on the dashboards.
      */
     private suspend fun PublicSearchingAction.acceptBots(trigger: String) {
+        if (!state.canOfferBots) return
         val code = currentRoomCode ?: return
         logger.logEvent("matchmaking.bot_offer_accepted", "trigger" to trigger, "wait_ms" to waitMs())
         updateState { it.copy(phase = SearchPhase.JoiningBots, error = null) }
@@ -680,9 +684,14 @@ data class PublicSearchingState(
      */
     val lobbyLooksEmpty: Boolean = false,
 ) {
-    /** Offer disclosed bots right away: only while waiting alone at our table, never once a human is here. */
-    val canPlayBotsNow: Boolean
+    val waitingAlone: Boolean
         get() = phase == SearchPhase.Searching && waitingTableReady && realPlayersFound == 0 && error == null
+
+    val canOfferBots: Boolean
+        get() = subsidyNotice?.exhausted != true
+
+    val canPlayBotsNow: Boolean
+        get() = waitingAlone && canOfferBots
 }
 
 /** The near-cap disclosure shown alongside the disclosed-bot offer. */
@@ -691,7 +700,9 @@ data class SubsidyNotice(
     val remaining: Long,
     /** The daily subsidy cap, for "X of Y left" framing. */
     val cap: Long,
-)
+) {
+    val exhausted: Boolean get() = remaining <= 0
+}
 
 sealed interface SearchPhase {
     /** Hunting for real players (or waiting in a fresh table). */

@@ -427,8 +427,43 @@ class PublicSearchingViewModelTest : CoroutineTest() {
         testScheduler.advanceTimeBy(61.seconds)
         testScheduler.runCurrent()
 
-        assertEquals(SearchPhase.BotFallbackOffer, vm.state.phase, "a failed budget read never blocks the offer")
+        assertEquals(SearchPhase.BotFallbackOffer, vm.state.phase)
+        assertEquals(true, vm.state.canOfferBots, "a failed budget read never blocks the offer")
         assertNull(vm.state.subsidyNotice)
+    }
+
+    @Test
+    fun exhaustedBudget_blocksBothBotActions_butKeepsTheHumanSearchAvailable() = runUnitTest {
+        val mm = FakeMatchmakingRepository(
+            subsidyBudget = SubsidyBudgetOutcome.Success(grantedToday = 10_000, cap = 10_000, remaining = 0),
+        )
+        val vm = buildVm(matchmaking = mm)
+        runCurrent()
+
+        assertEquals(false, vm.state.canPlayBotsNow)
+        assertEquals(SubsidyNotice(remaining = 0, cap = 10_000), vm.state.subsidyNotice)
+        vm.takeAction(PublicSearchingAction.PlayBotsNow)
+        runCurrent()
+        assertEquals(0, mm.playBotsCalls)
+
+        vm.takeAction(PublicSearchingAction.SearchTimedOut)
+        runCurrent()
+        assertEquals(SearchPhase.BotFallbackOffer, vm.state.phase)
+        assertEquals(false, vm.state.canOfferBots)
+        vm.takeAction(PublicSearchingAction.PlayBots)
+        runCurrent()
+        assertEquals(0, mm.playBotsCalls)
+
+        vm.takeAction(PublicSearchingAction.KeepWaiting)
+        runCurrent()
+        assertEquals(SearchPhase.Searching, vm.state.phase)
+        assertEquals(false, vm.state.canPlayBotsNow)
+        assertEquals(SubsidyNotice(remaining = 0, cap = 10_000), vm.state.subsidyNotice)
+        vm.eventFlow.test {
+            vm.takeAction(PublicSearchingAction.Cancel)
+            assertIs<PublicSearchingEvent.NavigateBack>(awaitItem())
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 
     @Test

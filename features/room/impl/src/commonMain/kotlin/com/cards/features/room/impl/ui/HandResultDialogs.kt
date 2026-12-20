@@ -33,6 +33,7 @@ import cards.libraries.resources.generated.resources.room_achievement_reward_xp
 import cards.libraries.resources.generated.resources.room_achievement_reward_xp_plus_chips
 import cards.libraries.resources.generated.resources.room_bust_body
 import cards.libraries.resources.generated.resources.room_bust_subsidized_body
+import cards.libraries.resources.generated.resources.room_bust_continue_button
 import cards.libraries.resources.generated.resources.room_bust_deal_me_in_button
 import cards.libraries.resources.generated.resources.room_bust_title
 import cards.libraries.resources.generated.resources.room_mp_bust_body
@@ -237,18 +238,7 @@ internal fun ShowdownDialog(
     }
 }
 
-/**
- * Shown when the human's stack hit 0 this hand — after the [ShowdownDialog]
- * reveal when the bust happened at showdown (GAME-18), or immediately on a
- * fold-out bust. The auto-rebuy happens silently between hands
- * ([LocalBotsSession]); this modal just makes that moment legible so new
- * players don't wonder how they still have chips next hand. Single "Deal me
- * in" CTA which triggers the normal next-hand advance.
- *
- * [subsidized] flips the body off the practice "chips don't count" framing onto
- * the public disclosed-bot copy — real chips, house-funded refill, keep what you
- * win. Same auto-rebuy mechanic either way; only the framing differs.
- */
+/** Only local practice refills the stack automatically. A public bot table uses wallet chips. */
 @Composable
 internal fun BustDialog(
     xpEarned: Int?,
@@ -298,7 +288,11 @@ internal fun BustDialog(
                 onClick = onDealMeIn,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(text = stringResource(Res.string.room_bust_deal_me_in_button))
+                Text(
+                    text = stringResource(
+                        if (subsidized) Res.string.room_bust_continue_button else Res.string.room_bust_deal_me_in_button,
+                    ),
+                )
             }
         }
     }
@@ -784,7 +778,6 @@ private fun MultiplayerBustDialogPreview_CannotAffordRebuy() {
 @Preview
 @Composable
 private fun BustDialogPreview_Subsidized() {
-    // Public disclosed-bot table: real chips, house-funded refill copy.
     PreviewContent {
         BustDialog(
             xpEarned = 25,

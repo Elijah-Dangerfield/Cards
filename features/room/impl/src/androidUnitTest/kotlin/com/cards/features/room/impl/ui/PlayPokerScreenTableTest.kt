@@ -507,12 +507,8 @@ class PlayPokerScreenTableTest {
         assertNotShown("Rebuy (1,000)")
     }
 
-    /**
-     * Busting on the subsidized table is a house-funded refill of REAL chips, so
-     * it must not fall through to the practice "chips don't count" body.
-     */
     @Test
-    fun subsidizedBust_saysFreshStackOnTheHouse_notPracticeChips() = runComposeUiTest {
+    fun subsidizedBust_continuingDoesNotPromiseARefill() = runComposeUiTest {
         renderScreen(
             PlayPokerState(
                 table = bustedHumanTable(
@@ -525,6 +521,8 @@ class PlayPokerScreenTableTest {
         )
 
         assertShown(SUBSIDIZED_BUST_BODY, substring = true)
+        assertShown("Continue")
+        assertNotShown(DEAL_ME_IN)
         assertNotShown(PRACTICE_BUST_BODY, substring = true)
     }
 
@@ -881,10 +879,10 @@ class PlayPokerScreenTableTest {
         const val DEAL_ME_IN = "Deal me in"
         const val BUY_CHIPS = "Buy chips"
         const val MP_BUST_TITLE = "You're out of chips"
-        const val SUBSIDIZED_BUST_BODY = "Fresh stack on the house"
+        const val SUBSIDIZED_BUST_BODY = "Continuing won't refill your stack"
         const val PRACTICE_BUST_BODY = "Practice chips refilled"
-        const val NO_REAL_CHIPS = "real chips are no longer at stake"
-        const val KEEP_WHAT_YOU_WIN = "yours to keep, on the house"
+        const val NO_REAL_CHIPS = "Your chip balance won't change"
+        const val KEEP_WHAT_YOU_WIN = "you keep the chips you win"
 
         /** Rendered by `OpponentSeat` over a busted seat's avatar. */
         const val BUST_MARK = "✕"
