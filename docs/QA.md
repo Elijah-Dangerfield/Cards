@@ -84,7 +84,7 @@ Two variants, both must pass:
 **Expected:**
 - Variant A — same as `ONB-3` (no grant, prior profile loads, onboarding skipped).
 - Variant B — new account: routes through onboarding (PickIdentity then the starter-grant reveal) and lands on Home with the welcome grant, instead of landing cold on Home (AUTH-3).
-- Variant B header (AUTH-17): the post-Google PickIdentity step renders like the guest path — "This is you" title visible, "Step 1 of 3" chip sitting in clear space above the avatar, never floating on top of the content. (Only the back arrow is absent, since the identity is already claimed.)
+- After Google sign-up, check that the name and avatar heading and step indicator clear the avatar, as they do for guests. Only the back arrow should be absent (AUTH-17).
 
 ---
 
@@ -363,9 +363,9 @@ Multiplayer is the load-bearing feature. These walk the major MP surfaces as dev
 
 **Expected:** The search seats you automatically — onto an existing table with players when one fits your range, else onto a fresh table where the search genuinely waits (and eventually offers bots). There is no manual "pick a table" step (MP-35). Finish line is sit-down: you have a stack at the table. The buy-in is reserved from your wallet (wallet drops by the buy-in, not spent).
 
-- When the bot-fallback offer appears and you've already drawn down some of today's house-funded subsidy, the offer shows a heads-up line naming the remaining bonus chips (or "you've used today's bonus chips" once exhausted). With full headroom no caveat shows. After "Keep waiting" the line moves with you to the radar, under "Play bots now" (MP-6).
-- Play bots now: on a fresh waiting table, the radar shows a short line ("Rather not wait? Bots are ready now…") and a "Play bots now" button under the buy-in card from the first seconds of the search, with the same near-cap heads-up as the offer. Tapping it goes straight to "Setting up your table" and then a dealt table with labeled bots, no 60s wait. Have a second device join before tapping: the button and line disappear the moment the other player connects. Matched straight into a table with players ("You're in"): no bots button.
-- The no-results state reads as a calm centered message ("We couldn't find anyone right now" + a supportive line), not a promotional banner. "Keep waiting for players" is the primary action; "Play bots for real chips" sits below it as a secondary offer; "Try again later" is the quiet exit. The subsidy disclosure (above) stays legible in this treatment (ROOM-9).
+- Near the limit for bot winnings, check the remaining chips on both the search screen and the offer. At zero, both screens explain the limit and let you keep waiting or leave. Neither offers a new bot game for chips. A full allowance needs no warning (MP-6).
+- With chips left in the allowance, tap **Play bots now** while waiting alone. The game should start with labeled bots. Repeat with another player joining first. The button and its explanation should disappear.
+- On **No match yet**, check that **Keep waiting for players** is the primary action. With an allowance left, **Play bots for chips** appears below it. **Try again later** exits the search (ROOM-9).
 - Two devices, same buy-in range (including a tight range that falls between the round stakes, e.g. 3k-4k): Device A searches first and opens a table; Device B searches the same range and is seated *with A* (two members at one table), never stranded on its own empty table (MP-15).
 - Two devices, buy-in ranges one tier apart (e.g. Device A picks 1k, Device B picks 5k), both waiting alone: Device B is rescued onto A's table and they play at A's stake (1k) rather than each sitting alone — two nearby lonely searchers pair up. Set the ranges more than one tier apart (e.g. 1k vs 25k) and they correctly stay on separate tables (MP-34).
 - Staggered start (ROOM-12): Device A searches and falls through to its own waiting table (no candidates yet). A few seconds later Device B starts a search in the same range. A must still discover B's table while waiting and the two end up at one table — neither sits alone forever. (The older of the two tables wins, so exactly one device migrates.)
@@ -438,7 +438,7 @@ Multiplayer is the load-bearing feature. These walk the major MP surfaces as dev
 **Expected:**
 - Variant A — Device B's seat is released immediately; its remaining stack returns to its wallet (wallet goes up by the cashed-out stack). Device A sees B leave and the hand continues / settles around the empty seat. Back navigation lands cleanly on Multiplayer with no stuck "Leaving…" state.
 - Variant B — Device B's seat shows disconnected and is swept after the grace window (not instantly); the stack still cashes back. Device A's game is not ended by B's drop.
-- On a **subsidized** bots-for-chips table (Variant A, mid-hand), the leave-confirm dialog names the exact stack returning to the wallet ("The N chips at your seat are real…") — the number matches the stack shown at the seat, and the wallet rises by that amount after leaving (MP-6).
+- When leaving a bots-for-chips table mid-hand, check that the number in the confirmation matches the stack at your seat. Your wallet should increase by that amount (MP-6).
 - After winning a pot on a real-chip table and leaving (Variant A), the Home/wallet balance reflects the credited stack **right away** — without backgrounding and foregrounding the app. No delayed phantom jump appears on the next resume (todo `MP-7`).
 - **Back-button / iOS swipe leave (MP-23):** the same immediate reconcile holds when leaving via the top back-arrow, the Android system back, AND the iOS edge-swipe-back gesture — not only the in-room Leave button. After winning a pot, leave a real-chip table via the iOS swipe-back: the wallet shows the settled balance on the screen you land on, without backgrounding/foregrounding. No double credit if you confirm a leave dialog and the gesture both fire.
 - After leaving a real-chip table with chips at your seat (Variant A), a toast confirms the credit on the screen you land on ("N chips from your seat went back to your wallet. New balance: M.") — the amounts match the wallet change. Leaving with nothing credited (lost the stack, or a bots-only practice table) shows no toast (MP-6).
@@ -815,7 +815,7 @@ Run these cases against a dev server with the standing-table migration applied, 
 2. Force the redeem to fail (step 0's setup) and confirm what appears.
 3. Relaunch the app (with the server healthy again) and let it settle on Home.
 
-**Expected:** While the purchase settles, the shop is blocked by a full-page "Finishing your purchase…" overlay — no frozen-looking wait, no double-buy. A failed redeem shows a full **dialog**, not a toast: "Your chips are on the way" copy (payment stood, credit pending) for a redeem failure, distinct copy for a store-side failure ("you have not been charged"). On the relaunch, the uncredited purchase redeems automatically — the balance includes the pack (session log: "Recovered uncredited purchase") without re-buying. TestFlight purchases must never 400 with `appAppleId is required` (server degrades to sandbox verification when unconfigured). (Covers todo BILL-7; the 2026-07-11 uncredited-purchase incident is the regression this guards.)
+**Expected:** The shop blocks a second purchase while the first settles. If the store confirmed payment but the chips are missing, the dialog says the chips are pending. Relaunching credits them once without another purchase. A store failure prompts the player to check purchase history before retrying. TestFlight receipts should pass sandbox verification without an `appAppleId` error (BILL-7).
 
 ### `BILL-13` 🚨 🍎 A terminally-rejected replayed receipt is cleared, not looped forever
 
