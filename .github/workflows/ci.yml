@@ -274,10 +274,7 @@ jobs:
 
   release-notes-test:
     name: Release notes script
-    # The store-facing "What's New" transform. It only runs during a release,
-    # where a regression is caught by a player reading markdown on the listing
-    # days later, so it gets checked on every PR instead. Stdlib only, seconds
-    # to run.
+    # Exercise both store uploads offline before a release reaches players.
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
@@ -287,6 +284,13 @@ jobs:
 
       - name: Test the release-notes renderer
         run: python3 -I .github/scripts/test_release_notes.py
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+
+      - name: Test store descriptions
+        run: ruby .github/scripts/test_store_description.rb
 
   integration-test:
     name: Integration tests

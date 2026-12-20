@@ -286,10 +286,7 @@ def submit_release(build_number:)
     UI.important("Distribute by hand via TestFlight > External Testing > '#{external_group}'. Continuing to App Store submission.")
   end
 
-  # App Store review requires a non-empty "What's New" on every submission
-  # past the first, and `skip_metadata: true` would leave it blank. A metadata
-  # folder holding only release_notes.txt sets that field and nothing else.
-  metadata_path = build_release_notes_metadata(changelog)
+  metadata_path = build_store_metadata(changelog, marketing_version)
   deliver(
     api_key: api_key,
     app_version: marketing_version,
@@ -325,14 +322,18 @@ def wait_for_processed_build(marketing_version, build_number)
   )
 end
 
-# Returns a path to a temp directory containing a minimal deliver metadata
-# tree — only release_notes.txt populated — so submit_for_review has a
-# whatsNew value while leaving every other ASC field alone.
-def build_release_notes_metadata(changelog)
+def build_store_metadata(changelog, marketing_version)
+  description_path = File.expand_path("../../../docs/store/#{marketing_version}/en-US/description.txt", __dir__)
+  if File.file?(description_path)
+    description = File.read(description_path).strip
+    UI.user_error!("Invalid App Store description in #{description_path}") unless (1..4000).cover?(description.length)
+  end
+
   dir = File.join(Dir.tmpdir, "deliver-metadata-#{SecureRandom.hex(4)}")
   locale_dir = File.join(dir, "en-US")
   FileUtils.mkdir_p(locale_dir)
   File.write(File.join(locale_dir, "release_notes.txt"), changelog.to_s)
+  File.write(File.join(locale_dir, "description.txt"), description) if description
   dir
 end
 

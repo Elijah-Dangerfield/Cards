@@ -190,12 +190,13 @@ jobs:
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           PACKAGE_NAME: ${{ steps.app_id.outputs.value }}
+          VERSION_NAME: ${{ needs.resolve-tag.outputs.version }}
         run: |
           # Ask Play whether there's already a production release. On HTTP 404,
           # or if the production track is empty, this is a first release — route
           # to the `internal` track (Play won't accept an automated production
           # upload without a manually-promoted draft first).
-          set -e
+          set -eo pipefail
           # Exported so the inline python can read it via os.environ['SA_JSON']
           # (same KeyError trap as the iOS job's KEY_PATH).
           export SA_JSON
@@ -232,8 +233,28 @@ jobs:
           fi
           TRACK_JSON=$(curl -fsS -H "Authorization: Bearer $TOKEN" "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/$PKG/edits/$EDIT_ID/tracks/production" || echo '{}')
           HAS_RELEASE=$(echo "$TRACK_JSON" | python3 -c 'import json,sys;d=json.load(sys.stdin);print("yes" if d.get("releases") else "no")' 2>/dev/null || echo "no")
-          curl -fsS -X DELETE -H "Authorization: Bearer $TOKEN" "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/$PKG/edits/$EDIT_ID" || true
           rm -f "$SA_JSON"
+          EDIT_URL="https://androidpublisher.googleapis.com/androidpublisher/v3/applications/$PKG/edits/$EDIT_ID"
+          DESCRIPTION="docs/store/$VERSION_NAME/en-US/description.txt"
+          if [ "$HAS_RELEASE" = "yes" ] && [ -f "$DESCRIPTION" ]; then
+            # Submit the description and bundle in one edit. Only the upload action commits it.
+            if ! grep -Fxq "versionName=$VERSION_NAME" versions.properties; then
+              echo "::error::Android version does not match the description for $VERSION_NAME"
+              exit 1
+            fi
+            jq -Rse '
+              gsub("^[[:space:]]+|[[:space:]]+$"; "") |
+              if length > 0 and length <= 4000
+              then {fullDescription: .} else error("Invalid Play description") end
+            ' "$DESCRIPTION" | curl -fsS -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+              --data-binary @- "$EDIT_URL/listings/en-US" > /dev/null || {
+              echo "::error::Could not stage $DESCRIPTION on Google Play"
+              exit 1
+            }
+            echo "edit_id=$EDIT_ID" >> "$GITHUB_OUTPUT"
+          else
+            curl -fsS -X DELETE -H "Authorization: Bearer $TOKEN" "$EDIT_URL" || true
+          fi
           if [ "$HAS_RELEASE" = "yes" ]; then
             echo "Existing production track found — using production (full rollout)"
             echo "track=production" >> "$GITHUB_OUTPUT"
@@ -298,6 +319,7 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: ${{ steps.app_id.outputs.value }}
           releaseFiles: ${{ steps.aab.outputs.path }}
+          existingEditId: ${{ steps.play_track.outputs.edit_id }}
           track: ${{ steps.play_track.outputs.track || 'internal' }}
           status: ${{ steps.play_track.outputs.status || 'completed' }}
           # Full rollout, not staged. A 10% rollout only pays for itself if
