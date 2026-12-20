@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.9.2](https://github.com/Elijah-Dangerfield/Cards/compare/v0.9.1...v0.9.2) (2026-12-20)
+
+
+### Bug Fixes
+
+* **billing:** handle Android purchase launches without a pending intent ([6207b78](https://github.com/Elijah-Dangerfield/Cards/commit/6207b7881970def7c5e8e652deff0a4ed4473bdd))
+* **ios:** expose the Apple button to accessibility and guide signed-out players ([2844469](https://github.com/Elijah-Dangerfield/Cards/commit/28444698a5138008c6f389b96e65bbdb4454ebaf))
+* **onboarding:** keep Apple sign-in retryable after a failed request ([f18da8c](https://github.com/Elijah-Dangerfield/Cards/commit/f18da8c21ea0643eb58fb20732f8537bb8423989))
+* **room:** let players buy back into public bot tables after a bust ([020d5a2](https://github.com/Elijah-Dangerfield/Cards/commit/020d5a2d41661a78cf46631d62ee89c34420fc97))
+* **rooms:** hide bot games at the daily limit and clarify in-app copy ([e7ffee4](https://github.com/Elijah-Dangerfield/Cards/commit/e7ffee4b0b0bd33c6d53f55136d63511861f9971))
+
 ## [0.9.1](https://github.com/Elijah-Dangerfield/Cards/compare/v0.9.0...v0.9.1) (2026-12-13)
 
 
