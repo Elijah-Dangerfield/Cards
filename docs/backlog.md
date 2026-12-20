@@ -1159,3 +1159,9 @@ untriaged sibling projects.
 **Follow-up:** reproduce with the minified release variant and choose a compatible AGP/R8 combination through the normal dependency update process. Verify runtime navigation and serialization before treating the warning as harmless. Do not hide the warning as the fix.
 
 **Status:** Backlog. Toolchain follow-up outside the standing-tables scope; no dependency versions changed in that run.
+
+## Update AndroidX Fragment in the Android release
+
+On December 20, 2026, Google Play flagged `androidx.fragment:fragment:1.1.0` in [0.9.2, build 1433](https://play.google.com/console/u/0/developers/9122554580643893683/app/4973289699114382932/tracks/4697831823594086609/releases/12/details). Play recommends 1.2.1 or later. Gradle traced it to Play Services Basement and Play In-App Review KTX.
+
+Choose a compatible stable version, verify it with `dependencyInsight` on `releaseRuntimeClasspath`, and test purchases and the review prompt on the minified build.

@@ -38,10 +38,31 @@ class StoreDescriptionTest < Minitest::Test
     end
   end
 
+  def android_steps
+    YAML.load_file(File.join(ROOT, ".github/workflows/release.yml")).fetch("jobs").fetch("android").fetch("steps")
+  end
+
+  def play_upload
+    android_steps.find { |step| step["uses"].to_s.start_with?("r0adkll/upload-google-play@") }
+  end
+
+  def test_play_notes_filename
+    FileUtils.mkdir_p(File.join(@root, "docs/release-notes"))
+    File.write(File.join(@root, "docs/release-notes/0.9.2.md"), "Fixed sign-in.\n")
+    FileUtils.mkdir_p(File.join(@root, ".github/scripts"))
+    FileUtils.cp(File.join(ROOT, ".github/scripts/release_notes.py"), File.join(@root, ".github/scripts"))
+    render = android_steps.find { |step| step["name"] == "Render release notes for Play" }.fetch("run")
+    script = render.sub('${{ needs.resolve-tag.outputs.tag }}', "v0.9.2")
+                   .sub('${{ needs.resolve-tag.outputs.version }}', "0.9.2")
+    out, status = Open3.capture2e({"RUNNER_TEMP" => @root}, "bash", "-ec", "gh() { return 1; }\n" + script, chdir: @root)
+    assert status.success?, out
+    directory = play_upload.fetch("with").fetch("whatsNewDirectory")
+    assert_equal "Fixed sign-in.", File.read(File.join(@root, directory, "whatsnew-en-US")).strip
+  end
+
   def test_play_production_edit
-    steps = YAML.load_file(File.join(ROOT, ".github/workflows/release.yml")).fetch("jobs").fetch("android").fetch("steps")
-    track = steps.find { |step| step["id"] == "play_track" }
-    upload = steps.find { |step| step["uses"].to_s.start_with?("r0adkll/upload-google-play@") }
+    track = android_steps.find { |step| step["id"] == "play_track" }
+    upload = play_upload
     assert_equal "${{ steps.play_track.outputs.edit_id }}", upload["with"]["existingEditId"]
     assert_includes track["if"], "!inputs.skip_play_store"
     assert_equal track["if"], upload["if"]

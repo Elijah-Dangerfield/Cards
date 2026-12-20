@@ -290,15 +290,17 @@ jobs:
         # release body when there isn't one. Piping the body in raw is what
         # put `## [0.6.0](https://github.com/...)` on the App Store (ENG-86).
         run: |
-          mkdir -p apps/compose/build/play-release-notes/en-US
+          # upload-google-play silently ignores files outside the whatsnew-<locale> pattern.
+          mkdir -p apps/compose/build/play-release-notes
+          notes=apps/compose/build/play-release-notes/whatsnew-en-US
           gh release view "${{ needs.resolve-tag.outputs.tag }}" --json body -q .body \
-            > /tmp/release-body.md 2>/dev/null || : > /tmp/release-body.md
+            > "$RUNNER_TEMP/release-body.md" 2>/dev/null || : > "$RUNNER_TEMP/release-body.md"
           python3 .github/scripts/release_notes.py \
             --version "${{ needs.resolve-tag.outputs.version }}" \
-            --body-file /tmp/release-body.md \
-            > apps/compose/build/play-release-notes/en-US/default.txt
+            --body-file "$RUNNER_TEMP/release-body.md" > "$notes"
+          test -s "$notes"
           echo "Play release notes:"
-          cat apps/compose/build/play-release-notes/en-US/default.txt
+          cat "$notes"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
