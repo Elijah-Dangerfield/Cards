@@ -113,12 +113,12 @@ class MpScenarioBuilder(
         }
     }
 
-    suspend fun start(): RunningMpScenario {
+    suspend fun start(isPublicTable: Boolean = false): RunningMpScenario {
         val connectionHandle: RoomConnectionHandle = server ?: handle
         val factory = RemotePokerSessionFactory(
             roomCode = "ABCDEF",
             localUserId = localUserId,
-            isPublicTable = false,
+            isPublicTable = isPublicTable,
             roomRepository = HarnessRoomRepository(
                 handle = connectionHandle,
                 leaveOutcome = { LeaveRoomOutcome.Success(settledBalance = leaveSettledBalance) },

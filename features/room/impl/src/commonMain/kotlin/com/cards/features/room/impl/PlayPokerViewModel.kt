@@ -862,10 +862,76 @@ class PlayPokerViewModel @Inject constructor(
         }
     }
 
+    private suspend fun submitRebuy(action: PlayPokerAction) {
+        // The exposed state flow can lag behind a burst of taps. Check eligibility
+        // and claim the pending request in the same update. A successful request
+        // stays pending until the seat snapshot shows chips again.
+        var accepted: PlayPokerState? = null
+        action.updateState { current ->
+            val active = current.table as? TableUiState.Active
+            val canSubmit = !current.rebuyInFlight && current.matchOverResult == null &&
+                (active?.subsidizedBotTable != true ||
+                    (current.publicBotBustHand != null && current.rebuyOffer(active).canRebuy))
+            accepted = current.takeIf { canSubmit }
+            if (canSubmit) current.copy(rebuyInFlight = true) else current
+        }
+        val submitted = accepted ?: return
+        val publicBots = submitted.publicBotBustHand != null
+        viewModelScope.launch {
+            Catching { session.rebuy() }
+                .onSuccess {
+                    logger.logEvent(
+                        "game.rebuy",
+                        "mode" to sessionFactory.xpMode.name.lowercase(),
+                        "via_quick_buy" to quickBuyUsedThisSession,
+                    )
+                    sendEvent(PlayPokerEvent.RebuySucceeded)
+                    chipsRepository.sync()
+                }
+                .onFailure { e ->
+                    // Nothing was bought, so re-arm the CTA — a
+                    // refusal the player can act on (top up, then
+                    // retry) must not leave a dead button.
+                    takeAction(PlayPokerAction.RebuyAttemptFailed)
+                    val reason = (e as? IntentRejectedException)?.reason
+                    when {
+                        reason == "below entry bar" || reason?.contains("insufficient", ignoreCase = true) == true -> {
+                            if (publicBots) {
+                                takeAction(PlayPokerAction.CheckRebuyBalance)
+                            } else {
+                                sendEvent(PlayPokerEvent.RebuyInsufficientChips)
+                            }
+                        }
+                        e is IntentTimeoutException ->
+                            sendEvent(PlayPokerEvent.IntentFeedback(IntentFeedbackKind.TimedOut))
+                        else -> {
+                            logger.w(e) { "rebuy failed" }
+                            sendEvent(PlayPokerEvent.IntentFeedback(IntentFeedbackKind.Rejected))
+                        }
+                    }
+                }
+        }
+    }
+
+    private fun PlayPokerAction.refreshRebuyBalance(hand: Int) {
+        val action = this
+        viewModelScope.launch {
+            val balance = if (chipsRepository.sync().isSuccess) chipsRepository.getBalance() else null
+            action.updateState {
+                when {
+                    it.publicBotBustHand != hand -> it
+                    balance == null -> it.copy(rebuyBalanceCheck = RebuyBalanceCheck.Failed)
+                    else -> it.copy(chipBalance = balance, rebuyBalanceCheck = RebuyBalanceCheck.Ready)
+                }
+            }
+        }
+    }
+
     override suspend fun handleAction(action: PlayPokerAction) {
         when (action) {
             is PlayPokerAction.GameStateUpdated -> {
                 lastGameState = action.state
+                var newBust: Int? = null
                 var projected: TableUiState? = null
                 var preActionToFire: PlayerIntent? = null
                 action.updateState { current ->
@@ -900,8 +966,19 @@ class PlayPokerViewModel @Inject constructor(
                     )
                     val fold = preFoldToFire(withTable)
                     preActionToFire = fold
-                    if (fold != null) withTable.copy(preFoldArmed = false) else withTable
+                    val bust = withTable.publicBotBustHand
+                    newBust = bust?.takeUnless { it == current.publicBotBustHand }
+                    withTable.copy(
+                        preFoldArmed = withTable.preFoldArmed && fold == null,
+                        rebuyBalanceCheck = when {
+                            newBust != null -> RebuyBalanceCheck.Checking
+                            bust == null -> RebuyBalanceCheck.Ready
+                            else -> current.rebuyBalanceCheck
+                        },
+                    )
                 }
+                // The cached wallet can still include the chips already on the table.
+                newBust?.let { action.refreshRebuyBalance(it) }
                 projected?.let { logHoleCardProjection(it) }
                 preActionToFire?.let { takeAction(PlayPokerAction.Submit(it)) }
             }
@@ -1190,46 +1267,12 @@ class PlayPokerViewModel @Inject constructor(
                     }
                 }
             }
-            is PlayPokerAction.Rebuy -> {
-                // One outstanding rebuy per bust. The seat can only be bought
-                // back once, so every extra dispatch is an intent the server can
-                // only refuse — and it refused 131 of them against 10 real
-                // rebuys in prod (MP-38). The flag survives a successful ack on
-                // purpose: it clears when the refilled seat arrives, which is
-                // also when the dialog goes away.
-                if (state.rebuyInFlight) {
-                    logger.d { "Ignoring duplicate Rebuy — one is already in flight" }
-                } else {
-                    action.updateState { it.copy(rebuyInFlight = true) }
-                    // On viewModelScope (unlike LeaveGameFromBust): the player is
-                    // staying, so the rebuy round-trip must outlive the action but
-                    // not the screen.
-                    viewModelScope.launch {
-                        Catching { session.rebuy() }
-                            .onSuccess {
-                                logger.logEvent(
-                                    "game.rebuy",
-                                    "mode" to sessionFactory.xpMode.name.lowercase(),
-                                    "via_quick_buy" to quickBuyUsedThisSession,
-                                )
-                                sendEvent(PlayPokerEvent.RebuySucceeded)
-                            }
-                            .onFailure { e ->
-                                // Nothing was bought, so re-arm the CTA — a
-                                // refusal the player can act on (top up, then
-                                // retry) must not leave a dead button.
-                                takeAction(PlayPokerAction.RebuyAttemptFailed)
-                                if (e is IntentRejectedException &&
-                                    e.reason.contains("insufficient", ignoreCase = true)
-                                ) {
-                                    sendEvent(PlayPokerEvent.RebuyInsufficientChips)
-                                } else {
-                                    logger.w(e) { "rebuy failed" }
-                                }
-                            }
-                    }
-                }
+            PlayPokerAction.CheckRebuyBalance -> {
+                val hand = state.publicBotBustHand ?: return
+                action.updateState { it.copy(rebuyBalanceCheck = RebuyBalanceCheck.Checking) }
+                action.refreshRebuyBalance(hand)
             }
+            PlayPokerAction.Rebuy -> submitRebuy(action)
             is PlayPokerAction.RebuyAttemptFailed -> action.updateState {
                 it.copy(rebuyInFlight = false)
             }

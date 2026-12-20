@@ -1,7 +1,8 @@
 package com.dangerfield.cards.features.room.impl.ui
 
 import com.dangerfield.cards.features.room.impl.HandResultView
-import com.dangerfield.cards.features.room.impl.PlayPokerState
+import com.dangerfield.cards.features.room.impl.RebuyBalanceCheck
+import com.dangerfield.cards.features.room.impl.RebuyOffer
 import com.dangerfield.cards.features.room.impl.SeatView
 import com.dangerfield.cards.features.room.impl.session.LocalBotsSession
 
@@ -32,8 +33,14 @@ import cards.libraries.resources.generated.resources.room_achievement_cosmetic_l
 import cards.libraries.resources.generated.resources.room_achievement_reward_xp
 import cards.libraries.resources.generated.resources.room_achievement_reward_xp_plus_chips
 import cards.libraries.resources.generated.resources.room_bust_body
-import cards.libraries.resources.generated.resources.room_bust_subsidized_body
-import cards.libraries.resources.generated.resources.room_bust_continue_button
+import cards.libraries.resources.generated.resources.room_bust_bot_balance
+import cards.libraries.resources.generated.resources.room_bust_bot_minimum
+import cards.libraries.resources.generated.resources.room_bust_balance_checking
+import cards.libraries.resources.generated.resources.room_bust_balance_failed
+import cards.libraries.resources.generated.resources.room_bust_balance_retry
+import cards.libraries.resources.generated.resources.room_match_over_busted_title
+import com.dangerfield.cards.libraries.ui.components.formatBoostCountdown
+import com.dangerfield.cards.libraries.ui.components.rememberBoostRemainingMs
 import cards.libraries.resources.generated.resources.room_bust_deal_me_in_button
 import cards.libraries.resources.generated.resources.room_bust_title
 import cards.libraries.resources.generated.resources.room_mp_bust_body
@@ -95,8 +102,7 @@ import org.jetbrains.compose.ui.tooling.preview.Preview
 /**
  * Hand-end modals shown when the human's hand finishes — either a normal
  * showdown summary or, when their stack hit 0, a focused bust-recovery
- * moment. The auto-rebuy itself happens silently in `LocalBotsSession`;
- * these dialogs just make the moment legible.
+ * moment. [LocalBotsSession] refills free practice stacks on the next deal.
  */
 
 @Composable
@@ -245,7 +251,6 @@ internal fun BustDialog(
     earnedAchievements: List<EarnedAchievement>,
     xpMode: XpMode,
     onDealMeIn: () -> Unit,
-    subsidized: Boolean = false,
 ) {
     Dialog(
         onDismissRequest = onDealMeIn,
@@ -268,9 +273,7 @@ internal fun BustDialog(
                     color = AppTheme.colors.content,
                 )
                 Text(
-                    text = stringResource(
-                        if (subsidized) Res.string.room_bust_subsidized_body else Res.string.room_bust_body,
-                    ),
+                    text = stringResource(Res.string.room_bust_body),
                     typography = AppTheme.typography.Body.B500,
                     color = AppTheme.colors.contentSecondary,
                     textAlign = TextAlign.Center,
@@ -289,38 +292,25 @@ internal fun BustDialog(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    text = stringResource(
-                        if (subsidized) Res.string.room_bust_continue_button else Res.string.room_bust_deal_me_in_button,
-                    ),
+                    text = stringResource(Res.string.room_bust_deal_me_in_button),
                 )
             }
         }
     }
 }
 
-/**
- * Real-multiplayer bust dialog. The busted player can buy back into the same
- * table — the primary CTA adapts to their wallet:
- *  - Can afford the [buyIn] → "Rebuy (N)" ([onRebuy]); the server debits the
- *    buy-in and refills the seat.
- *  - Can't afford it → "Buy chips" ([onBuyChips]) opens the in-game quick-buy
- *    sheet to top up first.
- * "Leave game" ([onLeaveGame]) is always the secondary. Distinct from
- * [BustDialog], the solo / practice "deal me in" modal; the screen picks
- * between them on [PlayPokerState.isRealMultiplayer].
- */
 @Composable
 internal fun MultiplayerBustDialog(
     xpEarned: Int?,
     earnedAchievements: List<EarnedAchievement>,
-    buyIn: Long,
-    chipBalance: Long?,
+    offer: RebuyOffer,
     rebuyInFlight: Boolean,
     onRebuy: () -> Unit,
     onBuyChips: () -> Unit,
     onLeaveGame: () -> Unit,
+    onCheckBalance: () -> Unit,
+    deadline: Long? = null,
 ) {
-    val canAffordRebuy = chipBalance != null && chipBalance >= buyIn
     Dialog(
         onDismissRequest = onLeaveGame,
         // Real-chips bust: require an explicit choice (rebuy or leave). A stray
@@ -335,7 +325,8 @@ internal fun MultiplayerBustDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 28.dp),
+                .padding(horizontal = 24.dp, vertical = 28.dp)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -344,12 +335,33 @@ internal fun MultiplayerBustDialog(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
-                    text = stringResource(Res.string.room_mp_bust_title),
+                    text = if (offer.publicBots) {
+                        stringResource(Res.string.room_bust_title)
+                    } else {
+                        stringResource(Res.string.room_mp_bust_title)
+                    },
                     typography = AppTheme.typography.Heading.H700,
                     color = AppTheme.colors.content,
                 )
                 Text(
-                    text = stringResource(Res.string.room_mp_bust_body),
+                    text = when {
+                        !offer.publicBots -> stringResource(Res.string.room_mp_bust_body)
+                        offer.check == RebuyBalanceCheck.Checking ->
+                            stringResource(Res.string.room_bust_balance_checking)
+                        offer.check == RebuyBalanceCheck.Failed || offer.balance == null ->
+                            stringResource(Res.string.room_bust_balance_failed)
+                        offer.canRebuy -> stringResource(
+                            Res.string.room_bust_bot_balance,
+                            formatThousands(offer.balance),
+                            formatThousands(offer.buyIn),
+                        )
+                        else -> stringResource(
+                            Res.string.room_bust_bot_minimum,
+                            formatThousands(offer.balance),
+                            formatThousands(offer.minimum),
+                            formatThousands(offer.buyIn),
+                        )
+                    },
                     typography = AppTheme.typography.Body.B500,
                     color = AppTheme.colors.contentSecondary,
                     textAlign = TextAlign.Center,
@@ -358,11 +370,20 @@ internal fun MultiplayerBustDialog(
             if (xpEarned != null && xpEarned > 0) {
                 XpEarnedBubble(amount = xpEarned)
             }
-            // Real MP keeps the inline achievement row (same as ShowdownDialog).
+            if (deadline != null) {
+                Text(
+                    text = stringResource(
+                        Res.string.room_match_over_busted_title,
+                        formatBoostCountdown(rememberBoostRemainingMs(deadline)),
+                    ),
+                    typography = AppTheme.typography.Body.B500,
+                    color = AppTheme.colors.content,
+                )
+            }
             earnedAchievements.forEach { earned ->
                 AchievementUnlockedCallout(earned = earned)
             }
-            if (canAffordRebuy) {
+            if (offer.canRebuy || rebuyInFlight) {
                 ButtonPrimary(
                     onClick = onRebuy,
                     enabled = !rebuyInFlight,
@@ -374,10 +395,16 @@ internal fun MultiplayerBustDialog(
                         } else {
                             stringResource(
                                 Res.string.room_mp_bust_rebuy_button,
-                                formatThousands(buyIn),
+                                formatThousands(offer.buyIn),
                             )
                         },
                     )
+                }
+            } else if (offer.publicBots && (offer.check != RebuyBalanceCheck.Ready || offer.balance == null)) {
+                if (offer.check != RebuyBalanceCheck.Checking) {
+                    ButtonPrimary(onClick = onCheckBalance, modifier = Modifier.fillMaxWidth()) {
+                        Text(text = stringResource(Res.string.room_bust_balance_retry))
+                    }
                 }
             } else {
                 ButtonPrimary(
@@ -731,8 +758,8 @@ private fun MultiplayerBustDialogPreview_CanAffordRebuy() {
         MultiplayerBustDialog(
             xpEarned = 25,
             earnedAchievements = emptyList(),
-            buyIn = 1_000,
-            chipBalance = 8_400,
+            offer = RebuyOffer(buyIn = 1_000, balance = 8_400),
+            onCheckBalance = {},
             rebuyInFlight = false,
             onRebuy = {},
             onBuyChips = {},
@@ -748,8 +775,8 @@ private fun MultiplayerBustDialogPreview_RebuyInFlight() {
         MultiplayerBustDialog(
             xpEarned = 25,
             earnedAchievements = emptyList(),
-            buyIn = 1_000,
-            chipBalance = 8_400,
+            offer = RebuyOffer(buyIn = 1_000, balance = 8_400),
+            onCheckBalance = {},
             rebuyInFlight = true,
             onRebuy = {},
             onBuyChips = {},
@@ -765,8 +792,8 @@ private fun MultiplayerBustDialogPreview_CannotAffordRebuy() {
         MultiplayerBustDialog(
             xpEarned = 0,
             earnedAchievements = emptyList(),
-            buyIn = 1_000,
-            chipBalance = 120,
+            offer = RebuyOffer(buyIn = 1_000, balance = 120),
+            onCheckBalance = {},
             rebuyInFlight = false,
             onRebuy = {},
             onBuyChips = {},
@@ -777,14 +804,17 @@ private fun MultiplayerBustDialogPreview_CannotAffordRebuy() {
 
 @Preview
 @Composable
-private fun BustDialogPreview_Subsidized() {
+private fun MultiplayerBustDialogPreview_PublicBotMinimum() {
     PreviewContent {
-        BustDialog(
+        MultiplayerBustDialog(
             xpEarned = 25,
             earnedAchievements = emptyList(),
-            xpMode = XpMode.MULTIPLAYER,
-            onDealMeIn = {},
-            subsidized = true,
+            offer = RebuyOffer(buyIn = 1_000, balance = 3_999, publicBots = true),
+            rebuyInFlight = false,
+            onCheckBalance = {},
+            onRebuy = {},
+            onBuyChips = {},
+            onLeaveGame = {},
         )
     }
 }

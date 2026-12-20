@@ -16,6 +16,7 @@ import com.dangerfield.cards.libraries.cards.TurnFeedback
 import com.dangerfield.cards.libraries.cards.XpMode
 import com.dangerfield.cards.libraries.game.ConnectionState
 import com.dangerfield.cards.libraries.game.SeatOccupant
+import com.dangerfield.cards.libraries.gameplay.EntryBar
 import com.dangerfield.cards.libraries.gameplay.GameEvent
 import com.dangerfield.cards.libraries.gameplay.GameState
 import com.dangerfield.cards.libraries.gameplay.PlayerIntent
@@ -121,6 +122,7 @@ data class PlayPokerState(
      * averaged thirteen doomed duplicate intents (MP-38).
      */
     val rebuyInFlight: Boolean = false,
+    val rebuyBalanceCheck: RebuyBalanceCheck = RebuyBalanceCheck.Ready,
     /** The human's own derived play-style for their self-card; null pre-sync. */
     val ownPlayStyle: PlayStyleAxes? = null,
     /**
@@ -190,11 +192,7 @@ data class PlayPokerState(
      */
     val matchOverResult: MatchOverResult? = null,
 ) {
-    /**
-     * Real-chips multiplayer (MP xpMode, not bots-only practice). Gates the bust
-     * dialog: real MP shows the terminal Leave/Buy-chips dialog; solo and
-     * practice keep the "deal me in" rebuy. False until the table projects.
-     */
+    /** Public bot games also use wallet chips. Check [realChipsAtStake] for spending decisions. */
     val isRealMultiplayer: Boolean
         get() = xpMode == XpMode.MULTIPLAYER &&
             (table as? TableUiState.Active)?.practiceTierBotsOnly == false
@@ -207,6 +205,22 @@ data class PlayPokerState(
     val realChipsAtStake: Boolean
         get() = isRealMultiplayer ||
             (table as? TableUiState.Active)?.subsidizedBotTable == true
+
+    internal val publicBotBustHand: Int?
+        get() {
+            val active = table as? TableUiState.Active ?: return null
+            return active.handNumber.takeIf {
+                active.subsidizedBotTable && active.handResult != null &&
+                    active.seats.any { seat -> seat.isHuman && seat.stack <= 0 }
+            }
+        }
+
+    internal fun rebuyOffer(active: TableUiState.Active) = RebuyOffer(
+        buyIn = active.buyIn,
+        balance = chipBalance,
+        publicBots = active.subsidizedBotTable,
+        check = rebuyBalanceCheck,
+    )
 
     /**
      * Whether backing out to Home must prompt a leave/forfeit confirmation
@@ -226,6 +240,18 @@ data class PlayPokerState(
                 active?.practiceTierBotsOnly != true
             return handInProgress || realMoneySeat
         }
+}
+
+enum class RebuyBalanceCheck { Checking, Ready, Failed }
+
+internal data class RebuyOffer(
+    val buyIn: Long,
+    val balance: Long?,
+    val publicBots: Boolean = false,
+    val check: RebuyBalanceCheck = RebuyBalanceCheck.Ready,
+) {
+    val minimum = if (publicBots) EntryBar.minBalanceToSit(buyIn) else buyIn
+    val canRebuy = check == RebuyBalanceCheck.Ready && balance != null && balance >= minimum
 }
 
 sealed interface PlayPokerAction {
@@ -347,6 +373,7 @@ sealed interface PlayPokerAction {
      * [PlayPokerEvent.RebuyInsufficientChips].
      */
     data object Rebuy : PlayPokerAction
+    data object CheckRebuyBalance : PlayPokerAction
 
     /**
      * The rebuy round-trip came back without buying anything (refused, timed

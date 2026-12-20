@@ -458,8 +458,17 @@ Multiplayer is the load-bearing feature. These walk the major MP surfaces as dev
 
 1. Play a hand to where Device B's stack busts (call/shove and lose).
 
-**Expected:** Device B sees the bust dialog with re-buy options (move another buy-in from wallet, drop to a lower tier, or — if broke — soft-bust protection). Choosing re-buy moves a fresh buy-in wallet → stack and deals B back in on the next hand. Declining leaves the table cleanly. On a subsidized bots-for-chips table, the bust dialog reads "fresh stack on the house" and the chips stay real (cross-ref `MP-6` settlement). Wallet math is correct after the re-buy — no double debit.
+**Expected**
 
+The player can buy back in or leave. A rebuy moves one buy-in from the wallet to the table and the player gets cards in the next hand. Leaving costs nothing extra.
+
+**Public bot tables (ROOM-25)**
+
+1. Lose your stack at a 1,000-chip table with at least two bots still holding chips. Wait ten seconds. The bots should wait for you unless another player joins.
+2. With 4,000 chips left in your wallet, tap Rebuy several times. Check that the wallet drops to 3,000 and you get cards in the next hand.
+3. Repeat with 3,999 chips left. Check that the dialog explains the 4,000 minimum and offers Buy chips and Leave game. Adding chips should never trigger a rebuy on its own.
+4. Disconnect while Downcard checks your balance. Retry after reconnecting. Leaving should remain available during the check.
+5. Lose your stack in free practice. Tap Deal me in and check that your stack refills without changing your wallet.
 - **Heads-up (MP-22):** while Device B sits on the bust dialog (hasn't rebought), Device A (the winner) is NOT offered a tappable "Next hand" at all — A sees the shared rebuy-grace countdown ("Opponent busted. Auto-continues in N") instead of a button that can only be refused. If A somehow does fire a next-hand request, the refusal toasts "waiting for your opponent to rebuy or leave" rather than silently doing nothing. (Cross-ref `MP-12` for the full match-over countdown + result.)
 - **Quick-buy confirm (BILL-10):** from the in-game quick-buy chip sheet, tapping a pack does NOT charge immediately — it opens a confirm step (pack, price, "Charged via your App Store / Google Play", Buy now / Cancel). Only "Buy now" fires the purchase; Cancel returns to the pack list. Matches the storefront's confirm before any real charge.
 

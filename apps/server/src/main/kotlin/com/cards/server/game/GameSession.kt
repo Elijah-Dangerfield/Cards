@@ -229,9 +229,6 @@ class GameSession internal constructor(
         }
     }
 
-    // Cached so requestNextHand can re-seed without the caller re-supplying.
-    private var settings: RoomSettings = RoomSettings.Default
-
     // Per-seat stack at the moment the current hand was dealt, keyed by
     // playerId. Captured in startHandLocked so the hand-finished outcome can
     // derive double/triple-up and bust-dealt from start-vs-end stacks. Lost
@@ -252,7 +249,8 @@ class GameSession internal constructor(
     // next [requestNextHand] folds them into the deal and clears the queue.
     // Keyed by playerId so a re-queue (reconnect) replaces rather than
     // duplicates, and [dequeueJoiner] can drop one who left before being seated.
-    private val pendingJoiners = LinkedHashMap<String, SeatOccupant>()
+    private val pendingJoiners = MutableStateFlow<Map<String, SeatOccupant>>(emptyMap())
+    internal val queuedPlayers = pendingJoiners.asStateFlow()
 
     // Players who left the room (a departed human, or a bot trimmed out as real
     // players arrived). Their seat may still sit in the just-finished [_state],
@@ -565,9 +563,9 @@ class GameSession internal constructor(
         // Fold in anyone who joined mid-hand, skipping a stray collision with a
         // returning seat and anyone since removed.
         val returningIds = returning.mapTo(mutableSetOf()) { it.userId }
-        val occupants = returning + pendingJoiners.values
+        val occupants = returning + pendingJoiners.value.values
             .filter { it.userId !in returningIds && it.userId !in removedPlayerIds }
-        if (occupants.size < 2) {
+        if (occupants.size < 2 || occupants.none { !it.isBot }) {
             return@withLock IntentResult.Rejected("not enough players with chips for next hand")
         }
 
@@ -579,14 +577,14 @@ class GameSession internal constructor(
                 setAttribute(SpanAttrs.HandNumber, current.handNumber.toLong())
             },
         ) {
-            startHandLocked(occupants, settings, roomMembers)
+            startHandLocked(occupants, current.settings, roomMembers)
         }
         // Only a deal that happened consumes the queue. Clearing it up front
         // stranded the joiners a refused advance never seated: nothing re-queues
         // them, so they wait out the session as permanent spectators — and
         // MatchOverGraceDriver, which holds off a terminal resolve while
         // [pendingJoinerIds] is non-empty, would call the match over on them.
-        if (result is IntentResult.Accepted) pendingJoiners.clear()
+        if (result is IntentResult.Accepted) pendingJoiners.value = emptyMap()
         result
     }
 
@@ -606,12 +604,12 @@ class GameSession internal constructor(
      */
     suspend fun queueJoiner(occupant: SeatOccupant): Unit = mutex.withLock {
         removedPlayerIds.remove(occupant.userId)
-        pendingJoiners[occupant.userId] = occupant
+        pendingJoiners.value += occupant.userId to occupant
     }
 
     /** Drop a queued joiner who left before being seated, so the next deal skips them. */
     suspend fun dequeueJoiner(userId: String): Unit = mutex.withLock {
-        pendingJoiners.remove(userId)
+        pendingJoiners.value -= userId
     }
 
     /**
@@ -625,7 +623,7 @@ class GameSession internal constructor(
      * advance, and [requestNextHand] re-checks the real occupant count under the
      * mutex before dealing.
      */
-    val pendingJoinerIds: Set<String> get() = pendingJoiners.keys.toSet()
+    val pendingJoinerIds: Set<String> get() = pendingJoiners.value.keys
 
     /**
      * Permanently drop a player from this session's future hands. Used for two
@@ -641,7 +639,7 @@ class GameSession internal constructor(
      */
     suspend fun removePlayer(playerId: String): Unit = mutex.withLock {
         removedPlayerIds += playerId
-        pendingJoiners.remove(playerId)
+        pendingJoiners.value -= playerId
     }
 
     /**
@@ -745,7 +743,7 @@ class GameSession internal constructor(
         ) {
             val refilled = current.copy(
                 seats = current.seats.map {
-                    if (it.index == seat.index) it.copy(stack = settings.startingStack) else it
+                    if (it.index == seat.index) it.copy(stack = current.settings.startingStack) else it
                 },
             )
             val origin = Span.current().spanContext
@@ -753,7 +751,7 @@ class GameSession internal constructor(
             _tracedState.value = TracedState(refilled, origin)
             recordLastKnownStacks(refilled)
             persistCheckpoint(refilled)
-            log.info("Seat $actorUserId rebought for ${settings.startingStack} — session=$id")
+            log.info("Seat $actorUserId rebought for ${current.settings.startingStack} — session=$id")
             IntentResult.Accepted
         }
     }
@@ -772,7 +770,6 @@ class GameSession internal constructor(
             return IntentResult.Rejected("need at least 2 occupants")
         }
 
-        this.settings = settings
         val handNumber = (priorState?.handNumber ?: 0) + 1
 
         val sorted = occupants.sortedBy { it.seatIndex }

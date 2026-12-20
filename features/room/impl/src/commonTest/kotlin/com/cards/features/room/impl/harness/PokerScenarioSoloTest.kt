@@ -19,6 +19,22 @@ import kotlin.test.assertEquals
 class PokerScenarioSoloTest : PokerScenarioTest() {
 
     @Test
+    fun freePractice_refillsABustedHumanOnTheNextDeal() = runUnitTest {
+        val s = soloScenario()
+            .deal("2c 7d", "As Ad")
+            .board("Ah 7c 2d 9h 3s")
+            .scriptOpponent(1) { calls().calls() }
+            .start()
+        s.iAllIn()
+        assertEquals(0L, s.gameState.seatAt(0).stack)
+        s.iRequestNextHand()
+        val human = s.gameState.seatAt(0)
+        assertEquals(2, s.gameState.handNumber)
+        assertEquals(s.gameState.settings.startingStack, human.stack + human.contributedThisHand)
+        assertEquals(2, human.holeCards.size)
+    }
+
+    @Test
     fun opponentRaisesPreflop_humanFacesCallAndSeesRaisePill() = runUnitTest {
         val s = soloScenario()
             .seats(2)

@@ -144,7 +144,19 @@ class ServerBotDriver(
 
     private suspend fun drive(state: GameState) {
         if (state.street == BettingRound.Complete) {
-            maybeScheduleNextHand(state)
+            // A hand between bots would discard the busted human's seat. A rebuy
+            // changes the snapshot, but a new searcher only changes the queue.
+            if (state.seats.none { it.playerId != null && !it.isBot && it.stack > 0 }) {
+                session.queuedPlayers.collectLatest { queued ->
+                    if (queued.values.any { !it.isBot }) {
+                        maybeScheduleNextHand(state)
+                    } else {
+                        clearNextHandCountdownIfArmed()
+                    }
+                }
+            } else {
+                maybeScheduleNextHand(state)
+            }
             return
         }
         // A live hand is in progress — any countdown we'd announced is moot (the
@@ -284,7 +296,6 @@ class ServerBotDriver(
      */
     private suspend fun maybeScheduleNextHand(state: GameState) {
         val seated = state.seats.filter { it.playerId != null }
-        if (seated.none { !it.isBot }) { clearNextHandCountdownIfArmed(); return } // all-bot: idle
         val seatsWithChips = seated.filter { it.stack > 0 }
         // A mid-hand joiner sits in the session's pending queue, not in [state.seats],
         // and is folded into the deal by [requestNextHand]. Count them toward the

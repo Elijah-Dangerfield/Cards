@@ -243,12 +243,44 @@ class PlayPokerScreenHandEndTest {
     }
 
     @Test
-    fun subsidizedBotTableBust_distinguishesWalletChipsFromPractice() = runComposeUiTest {
-        renderScreen(subsidizedState(humanStack = 0, byFold = true))
+    fun publicBotBust_atMinimum_chargesOnlyTheDisplayedBuyInOnTap() = runComposeUiTest {
+        val actions = mutableListOf<PlayPokerAction>()
+        renderScreen(
+            subsidizedState(humanStack = 0).copy(chipBalance = 4_000),
+            onAction = { actions += it },
+        )
 
-        onNodeWithText(BUST_TITLE).assertIsDisplayed()
-        onNodeWithText(BUST_SUBSIDIZED_BODY, substring = true).assertIsDisplayed()
-        onNodeWithText(BUST_PRACTICE_BODY, substring = true).assertDoesNotExist()
+        onNodeWithText(DEAL_ME_IN).assertDoesNotExist()
+        onNodeWithText(LEAVE_GAME).assertIsDisplayed()
+        assertFalse(PlayPokerAction.Rebuy in actions)
+        onNodeWithText(REBUY_CTA).performClick()
+        waitForIdle()
+        assertEquals(1, actions.count { it == PlayPokerAction.Rebuy })
+        assertFalse(PlayPokerAction.RequestNextHand in actions)
+    }
+
+    @Test
+    fun publicBotBust_belowMinimum_canLeaveWithoutPaying() = runComposeUiTest {
+        val actions = mutableListOf<PlayPokerAction>()
+        var left = false
+        renderScreen(
+            subsidizedState(humanStack = 0, byFold = true).copy(
+                chipBalance = 3_999,
+                matchOverCountdown = MatchOverCountdown(ELAPSED_DEADLINE, localPlayerIsBusted = true),
+            ),
+            onAction = { actions += it },
+            onBack = { left = true },
+        )
+
+        onNodeWithText("4,000 chips", substring = true).assertIsDisplayed()
+        onNodeWithText(REBUY_CTA).assertDoesNotExist()
+        onNodeWithText(MATCH_OVER_BUSTED_REBUY).assertDoesNotExist()
+        onNodeWithText(BUY_CHIPS).assertIsDisplayed()
+        onNodeWithText(LEAVE_GAME).performClick()
+        waitForIdle()
+        assertTrue(left)
+        assertTrue(PlayPokerAction.LeaveGameFromBust in actions)
+        assertFalse(PlayPokerAction.Rebuy in actions)
     }
 
     // ── practice hand end: ShowdownDialog ────────────────────────────────────
@@ -605,7 +637,6 @@ class PlayPokerScreenHandEndTest {
         const val BUST_TITLE = "You went bust"
         const val DEAL_ME_IN = "Deal me in"
         const val BUST_PRACTICE_BODY = "Practice chips refilled"
-        const val BUST_SUBSIDIZED_BODY = "Continuing won't refill your stack"
         const val SHOWDOWN_HEADLINE = "Showdown"
         const val WIN_HEADLINE = "You win"
         const val NEXT_HAND = "Next hand"

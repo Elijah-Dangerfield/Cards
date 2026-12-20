@@ -905,6 +905,67 @@ class PokerScenarioMpTest : PokerScenarioTest() {
     // ---------- Rebuy (MP-38) ----------
 
     @Test
+    fun publicBotBust_refreshesTheWallet_guardsStaleTaps_andWaitsForApprovalAfterTopUp() = runUnitTest {
+        val s = mpScenario().start(isPublicTable = true)
+        s.chipsRepository.emit(4_999)
+        s.chipsRepository.creditOnNextSync = -1_000
+        val busted = mpTable(
+            seats = listOf(
+                mpSeat(0, playerId = MP_LOCAL_USER, stack = 0),
+                mpSeat(1, playerId = "bot", stack = 2_000, isBot = true),
+            ),
+            actingSeatIndex = null,
+            street = BettingRound.Complete,
+        )
+        s.serverSnapshot(busted)
+        assertEquals(3_999L, s.vm.state.chipBalance)
+        s.iTapRebuy()
+        s.chipsRepository.emit(4_000)
+        s.serverSnapshot(busted.copy(lastSequence = 2))
+        assertEquals(1, s.chipsRepository.syncCount)
+        assertTrue(s.sentFrames().none { it is ClientFrame.Rebuy })
+
+        s.iTapRebuy(times = 5)
+        s.chipsRepository.creditOnNextSync = -1_000
+        s.serverAcksRebuy()
+        assertEquals(1, s.sentFrames().count { it is ClientFrame.Rebuy })
+        assertEquals(3_000L, s.vm.state.chipBalance)
+        assertTrue(s.vm.state.rebuyInFlight)
+        s.serverSnapshot(busted.copy(lastSequence = 3, seats = busted.seats.map { it.copy(stack = 1_000) }))
+        assertFalse(s.vm.state.rebuyInFlight)
+        s.iTapRebuy()
+        assertEquals(1, s.sentFrames().count { it is ClientFrame.Rebuy })
+    }
+
+    @Test
+    fun publicBotBust_unknownBalance_canRetryAndRecoverFromServerRefusal() = runUnitTest {
+        val s = mpScenario().start(isPublicTable = true)
+        s.chipsRepository.emit(null)
+        s.serverSnapshot(
+            mpTable(
+                seats = listOf(
+                    mpSeat(0, playerId = MP_LOCAL_USER, stack = 0),
+                    mpSeat(1, playerId = "bot", stack = 2_000, isBot = true),
+                ),
+                actingSeatIndex = null,
+                street = BettingRound.Complete,
+            ),
+        )
+        assertEquals(RebuyBalanceCheck.Failed, s.vm.state.rebuyBalanceCheck)
+        s.iTapRebuy()
+        assertTrue(s.sentFrames().none { it is ClientFrame.Rebuy })
+        s.chipsRepository.creditOnNextSync = 4_000
+        s.vm.takeAction(PlayPokerAction.CheckRebuyBalance)
+        s.iTapRebuy()
+        s.chipsRepository.creditOnNextSync = -1
+        s.serverAcksRebuy(accepted = false, error = "below entry bar")
+        assertEquals(3_999L, s.vm.state.chipBalance)
+        assertFalse(s.vm.state.rebuyInFlight)
+        s.iTapRebuy()
+        assertEquals(1, s.sentFrames().count { it is ClientFrame.Rebuy })
+    }
+
+    @Test
     fun mashingRebuy_sendsOneFrame() = runUnitTest {
         // Prod, 14 days: 10 accepted rebuys and 131 `seat is not busted`
         // rejections behind them — roughly thirteen doomed intents per real

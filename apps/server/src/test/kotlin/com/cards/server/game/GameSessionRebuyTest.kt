@@ -66,6 +66,18 @@ class GameSessionRebuyTest {
     )
 
     @Test
+    fun restoredTable_rebuysAndDealsAtTheSavedStakes() = runTest {
+        val session = newSession()
+        val saved = settings.copy(startingStack = 5_000)
+        session.hydrate(completedStateWithBustedSeat().copy(settings = saved))
+
+        assertIs<IntentResult.Accepted>(session.rebuy("alice", "buy"))
+        assertEquals(5_000L, session.state.value!!.seats.first().stack)
+        assertIs<IntentResult.Accepted>(session.requestNextHand("alice", "deal"))
+        assertEquals(saved, session.state.value!!.settings)
+    }
+
+    @Test
     fun rebuy_bustedSeat_refillsToStartingStack() = runTest {
         val session = newSession()
         // startHand seeds `settings` (so rebuy refills to the right buy-in), then

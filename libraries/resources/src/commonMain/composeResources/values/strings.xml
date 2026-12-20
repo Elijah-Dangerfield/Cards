@@ -961,9 +961,11 @@
     <!-- Room - Bust dialog (human stack reached 0 this hand). -->
     <string name="room_bust_title">You went bust</string>
     <string name="room_bust_body">Practice chips refilled. Your balance hasn't changed.</string>
-    <!-- A public bot table uses wallet chips. Advancing the hand does not buy the player back in. -->
-    <string name="room_bust_subsidized_body">You've lost the chips you brought to this table. Continuing won't refill your stack.</string>
-    <string name="room_bust_continue_button">Continue</string>
+    <string name="room_bust_bot_balance">You have %1$s chips. Buying back in costs %2$s.</string>
+    <string name="room_bust_bot_minimum">You have %1$s chips. You need at least %2$s chips in your wallet to buy back in for %3$s.</string>
+    <string name="room_bust_balance_checking">Checking your chip balance…</string>
+    <string name="room_bust_balance_failed">Couldn't check your chip balance.</string>
+    <string name="room_bust_balance_retry">Check balance again</string>
     <string name="room_bust_deal_me_in_button">Deal me in</string>
     <!-- Room - Multiplayer bust dialog (rebuy with wallet chips, or buy more, or leave). -->
     <string name="room_mp_bust_title">You're out of chips</string>

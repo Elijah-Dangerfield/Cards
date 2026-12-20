@@ -508,7 +508,7 @@ class PlayPokerScreenTableTest {
     }
 
     @Test
-    fun subsidizedBust_continuingDoesNotPromiseARefill() = runComposeUiTest {
+    fun subsidizedBust_unknownBalance_offersRetryWithoutCharging() = runComposeUiTest {
         renderScreen(
             PlayPokerState(
                 table = bustedHumanTable(
@@ -520,8 +520,10 @@ class PlayPokerScreenTableTest {
             ),
         )
 
-        assertShown(SUBSIDIZED_BUST_BODY, substring = true)
-        assertShown("Continue")
+        assertShown("Check balance again")
+        assertShown("Leave game")
+        assertNotShown(BUY_CHIPS)
+        assertNotShown("Rebuy (1,000)")
         assertNotShown(DEAL_ME_IN)
         assertNotShown(PRACTICE_BUST_BODY, substring = true)
     }
@@ -879,7 +881,6 @@ class PlayPokerScreenTableTest {
         const val DEAL_ME_IN = "Deal me in"
         const val BUY_CHIPS = "Buy chips"
         const val MP_BUST_TITLE = "You're out of chips"
-        const val SUBSIDIZED_BUST_BODY = "Continuing won't refill your stack"
         const val PRACTICE_BUST_BODY = "Practice chips refilled"
         const val NO_REAL_CHIPS = "Your chip balance won't change"
         const val KEEP_WHAT_YOU_WIN = "you keep the chips you win"

@@ -8,6 +8,10 @@ import com.dangerfield.cards.libraries.gameplay.PlayerIntent
 import com.dangerfield.cards.libraries.gameplay.Seat
 import com.dangerfield.cards.libraries.gameplay.SeatStatus
 import com.dangerfield.cards.server.data.createOrFail
+import com.dangerfield.cards.server.domain.MatchmakingResult
+import com.dangerfield.cards.server.domain.Room
+import com.dangerfield.cards.server.domain.RoomService
+import com.dangerfield.cards.server.domain.SYSTEM_HOST_USER_ID
 import com.dangerfield.cards.server.domain.UserId
 import com.dangerfield.cards.server.domain.Wallet
 import kotlinx.coroutines.test.runTest
@@ -785,22 +789,80 @@ class RoomSocketGameplayRoutesTest {
         }
     }
 
-    @Test
-    fun publicLoneHumanVsBots_isSubsidized_humanIsFunded() = runTest {
-        val rooms = newRoomService()
-        val wallets = InMemoryTestWalletRepository()
+    private suspend fun publicBotRoom(rooms: RoomService): Room {
         // A public table where one searcher plays disclosed bots = the subsidy case.
-        val room = assertIs<com.dangerfield.cards.server.domain.MatchmakingResult.Created>(
+        val room = assertIs<MatchmakingResult.Created>(
             rooms.findOrJoinPublic(host, "Host", 1_000, 1_000, emptySet()),
         ).room
         rooms.fillBotsUpTo(
             room.code,
-            requestedBy = com.dangerfield.cards.server.domain.SYSTEM_HOST_USER_ID,
+            requestedBy = SYSTEM_HOST_USER_ID,
             target = 4,
             difficulty = BotDifficulty.Standard,
             revealed = true,
         )
+        return room
+    }
 
+    @Test
+    fun publicBotRebuy_checksTheMinimum_debitsOnce_andDealsThePlayerBackIn() = runTest {
+        val rooms = newRoomService()
+        val wallets = InMemoryTestWalletRepository()
+        val room = publicBotRoom(rooms)
+        val registry = newRegistry()
+        withRoomSocketTestApp(rooms, registry, wallets = wallets) { client ->
+            val sock = client.connect(room.code, host)
+            try {
+                sock.drainSnapshot()
+                sock.receiveUntilGameState()
+                val session = registry.peek(room.code)!!
+                val hand = session.state.value!!
+                val player = host.value.toString()
+                val buyIn = hand.settings.startingStack
+                val winner = hand.seats.first { it.isBot }
+                session.hydrate(
+                    hand.copy(
+                        street = BettingRound.Complete,
+                        actingSeatIndex = null,
+                        seats = hand.seats.map { seat ->
+                            seat.copy(stack = when {
+                                seat.playerId == player -> 0
+                                seat == winner -> buyIn * 2
+                                else -> buyIn
+                            })
+                        },
+                    ),
+                )
+                sock.sendFrame(RoomClientFrame.RequestNextHand("skip"))
+                assertFalse(sock.receiveUntilAck("skip").accepted)
+                wallets.setBalance(host, 4 * buyIn - 1)
+                sock.sendFrame(RoomClientFrame.Rebuy("short"))
+                assertEquals("below entry bar", sock.receiveUntilAck("short").error)
+                assertEquals(4 * buyIn - 1, wallets.balanceOf(host))
+                wallets.setBalance(host, 4 * buyIn)
+                sock.sendFrame(RoomClientFrame.Rebuy("funded"))
+                assertTrue(sock.receiveUntilAck("funded").accepted)
+                sock.sendFrame(RoomClientFrame.Rebuy("repeat"))
+                assertFalse(sock.receiveUntilAck("repeat").accepted)
+                assertEquals(1, wallets.applyCalls.count { it.reason == "mp_rebuy" })
+                assertEquals(3 * buyIn, wallets.balanceOf(host))
+                assertEquals(buyIn, session.state.value!!.seats.single { it.playerId == player }.stack)
+                sock.sendFrame(RoomClientFrame.RequestNextHand("deal"))
+                assertTrue(sock.receiveUntilAck("deal").accepted)
+                val next = session.state.value!!
+                assertEquals(hand.handNumber + 1, next.handNumber)
+                assertTrue(next.seats.single { it.playerId == player }.holeCards.isNotEmpty())
+            } finally {
+                sock.closeQuietly()
+            }
+        }
+    }
+
+    @Test
+    fun publicLoneHumanVsBots_isSubsidized_humanIsFunded() = runTest {
+        val rooms = newRoomService()
+        val wallets = InMemoryTestWalletRepository()
+        val room = publicBotRoom(rooms)
         withRoomSocketTestApp(rooms, wallets = wallets) { client ->
             val sock = client.connect(room.code, host)
             try {

@@ -54,6 +54,49 @@ class ServerBotDriverTest {
         bot = BotSeat(BotPersonality.Jane, BotDifficulty.Standard, revealed = true),
     )
 
+    private suspend fun TestScope.waitingBotTable(): GameSession {
+        val session = GameSession(random = Random(7))
+        val players = listOf(human, bot, bot.copy(seatIndex = 2, userId = "bot-2"))
+        session.startHand(players, settings)
+        val hand = session.state.value!!
+        session.hydrate(
+            hand.copy(
+                street = BettingRound.Complete,
+                actingSeatIndex = null,
+                seats = hand.seats.map { it.copy(stack = if (it.isBot) 1_500 else 0) },
+            ),
+        )
+        val driver = unconfinedDriver(session)
+        driver.updateRoster(players)
+        driver.start()
+        advanceUntilIdle()
+        assertEquals(hand.handNumber, session.state.value!!.handNumber, "bots must wait for the player")
+        return session
+    }
+
+    @Test
+    fun botsWaitForTheOnlyHumanToRebuy_thenDealThemIn() = runTest {
+        val session = waitingBotTable()
+        val hand = session.state.value!!
+        assertEquals(IntentResult.Accepted, session.rebuy(human.userId, "rebuy"))
+        advanceUntilIdle()
+        val next = session.state.value!!
+        assertEquals(hand.handNumber + 1, next.handNumber)
+        assertTrue(next.seats.any { it.playerId == human.userId && it.stack > 0 })
+    }
+
+    @Test
+    fun waitingBots_resumeWhenANewHumanJoinsAfterTheBust() = runTest {
+        val session = waitingBotTable()
+        val hand = session.state.value!!
+        val joiner = human.copy(seatIndex = 3, userId = "new-player")
+        session.queueJoiner(joiner)
+        advanceUntilIdle()
+        val next = session.state.value!!
+        assertEquals(hand.handNumber + 1, next.handNumber)
+        assertTrue(next.seats.any { it.playerId == joiner.userId })
+    }
+
     @Test
     fun driver_playsBotTurns_handsControlBackToHuman_untilHandCompletes() = runTest {
         val session = GameSession(random = Random(seed = 7))

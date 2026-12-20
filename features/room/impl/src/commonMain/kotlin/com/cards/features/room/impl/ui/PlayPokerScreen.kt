@@ -377,7 +377,9 @@ fun PlayPokerScreen(
                 // Heads-up match-over rebuy countdown (MP-14). Hidden once the
                 // result overlay takes over (the grace resolved). Busted player
                 // gets a rebuy CTA; the winner just sees the auto-continue cue.
-                state.matchOverCountdown?.takeIf { state.matchOverResult == null }?.let { countdown ->
+                state.matchOverCountdown?.takeIf {
+                    state.matchOverResult == null && !(it.localPlayerIsBusted && active?.subsidizedBotTable == true)
+                }?.let { countdown ->
                     MatchOverCountdownBanner(
                         countdown = countdown,
                         rebuyInFlight = state.rebuyInFlight,
@@ -727,16 +729,13 @@ fun PlayPokerScreen(
                     else -> onAction(PlayPokerAction.RequestNextHand)
                 }
             }
-            if (humanBust && state.isRealMultiplayer) {
-                // Real multiplayer: the player can buy back into the SAME table.
-                // The dialog's primary CTA adapts to the wallet — "Rebuy (N)" when
-                // they can cover the buy-in, else "Buy chips" to top up in-game
-                // first. Never the practice "deal me in" copy.
+            if (humanBust && state.realChipsAtStake && state.matchOverResult == null) {
                 MultiplayerBustDialog(
                     xpEarned = state.lastHandXpAwarded,
                     earnedAchievements = state.recentlyEarned,
-                    buyIn = active.buyIn,
-                    chipBalance = state.chipBalance,
+                    offer = state.rebuyOffer(active),
+                    deadline = state.matchOverCountdown?.deadlineEpochMs?.takeIf { active.subsidizedBotTable },
+                    onCheckBalance = { onAction(PlayPokerAction.CheckRebuyBalance) },
                     rebuyInFlight = state.rebuyInFlight,
                     onRebuy = { onAction(PlayPokerAction.Rebuy) },
                     onBuyChips = { onAction(PlayPokerAction.OpenQuickBuy) },
@@ -745,7 +744,7 @@ fun PlayPokerScreen(
                         onBack()
                     },
                 )
-            } else if (humanBust) {
+            } else if (humanBust && !state.realChipsAtStake) {
                 // Solo / practice-tier: stacks auto-rebuy between hands (per the
                 // V1 decision, docs/decisions.md 2026-05-14). When the bust
                 // happened at a showdown, the reveal shows first so the player
@@ -770,7 +769,6 @@ fun PlayPokerScreen(
                         earnedAchievements = if (showdownReached) emptyList() else state.recentlyEarned,
                         xpMode = state.xpMode,
                         onDealMeIn = onDismiss,
-                        subsidized = active.subsidizedBotTable,
                     )
                 }
             } else if (!state.realChipsAtStake) {

@@ -1566,3 +1566,9 @@ The compensating refund is kept as a backstop rather than deleted. It should no 
 **Why:** Fly's deploy command creates spare machines by default. A spare can auto-start while the primary still holds the writer lock, then fail boot and restart repeatedly. The production spare did this after the standing-tables deployment, producing `CARDS-9Q` while the primary continued serving. The stopped, unmounted spares were removed after verifying the healthy writers; no primary was stopped.
 
 **Alternatives rejected:** keeping a stopped spare, because auto-start makes it attempt to serve and repeatedly fail the guard; allowing two writers or using blue-green deployment, because live table state is in memory and concurrent writers can split a game. Disabling HA spares fixes the deployment shape without weakening that safety check. [Fly deploy reference](https://docs.fly.io/flyctl/cmd/fly_deploy) documents the spare-creation default.
+
+## 2026-12-20 Public bot rebuys (ROOM-25)
+
+Public bot tables use the existing server rebuy. The app refreshes the wallet after a bust and shares the public balance rule with the server. A player needs four buy-ins available and pays one. Local practice still refills for free.
+
+A client fix alone would leave the server free to deal another hand between bots and drop the empty seat. The server now waits for a funded human. A rebuy changes the hand snapshot, but a new player joining only changes the queue, so the dealer watches both while waiting. The saved hand supplies the stakes after a restart. A separate cached buy-in could reset to the default and refill a different amount from what the wallet paid.

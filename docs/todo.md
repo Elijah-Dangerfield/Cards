@@ -40,14 +40,6 @@ Everything here is worker-pickable. Human-only work (device QA, dashboard config
 
 **Hints:** The page is `website/src/pages/join.astro`; `404.astro` forwards `/join/{code}` there. Needs fastlane match profiles regenerated after the capability change. Once ROOM-24 ships, do this on `join.downcard.app` (served by the Ktor server) instead of the static site. Later: reward host and friend with chips once the friend finishes a hand.
 
-## ROOM-25 [P1] Give players a way back into a public bot game after losing their stack
-
-**Problem:** The bust dialog sends a next-hand request. The server excludes empty stacks, so continuing cannot put the player back in the game.
-
-**Acceptance:** On a public bots-for-chips table, a busted player can leave or explicitly approve a funded rebuy. Verify the balance changes once, the next hand includes the player and free practice still refills automatically.
-
-**Hints:** Compare `PlayPokerScreen`'s `isRealMultiplayer` and `realChipsAtStake` checks with `GameSession.requestNextHand` and the `Rebuy` handler in `RoomSocketRoutes.kt`. Test the public buy-in requirement before offering a rebuy.
-
 ## ENG-36 [P1] — Diagnose the starter-grant "double-miss" and surface reveal health
 
 **Problem:** A new prod user saw neither the onboarding grant number nor the Home welcome-dialog backup, yet got their 10k chips. Why the Home backup didn't fire is unconfirmed (`accountJustCreated` / `welcomeIdentity` race?).
