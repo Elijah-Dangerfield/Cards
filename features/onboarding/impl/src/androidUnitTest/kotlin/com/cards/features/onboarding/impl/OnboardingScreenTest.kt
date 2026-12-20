@@ -59,11 +59,8 @@ class OnboardingScreenTest {
 
     @Test
     fun pickIdentity_postOAuth_rendersContentAtGuestPathPositions() = runComposeUiTest {
-        // AUTH-17: after returning from the Google OAuth flow the back
-        // affordance is suppressed (identityClaimed), which used to collapse
-        // the header — the step chip overlay landed on the avatar and the
-        // "This is you" title shifted up. Both paths must render the step
-        // content identically.
+        // AUTH-17: hiding Back after sign-in used to collapse the header
+        // and move the step indicator over the avatar.
         var identityClaimed by mutableStateOf(false)
         setContent {
             PreviewContent {
@@ -100,7 +97,7 @@ class OnboardingScreenTest {
         onNodeWithText(IDENTITY_TITLE).getBoundsInRoot()
 
     private companion object {
-        const val IDENTITY_TITLE = "This is you"
+        const val IDENTITY_TITLE = "Your name and avatar"
         const val STEP_CHIP = "Step 1 of"
     }
 }
