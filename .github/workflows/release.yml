@@ -192,10 +192,8 @@ jobs:
           PACKAGE_NAME: ${{ steps.app_id.outputs.value }}
           VERSION_NAME: ${{ needs.resolve-tag.outputs.version }}
         run: |
-          # Ask Play whether there's already a production release. On HTTP 404,
-          # or if the production track is empty, this is a first release — route
-          # to the `internal` track (Play won't accept an automated production
-          # upload without a manually-promoted draft first).
+          # A first release goes to internal testing. When staging a description,
+          # only a confirmed empty production track can take that path.
           set -eo pipefail
           # Exported so the inline python can read it via os.environ['SA_JSON']
           # (same KeyError trap as the iOS job's KEY_PATH).
@@ -221,21 +219,35 @@ jobs:
           PY
           )
           PKG=$(printf '%s' "$PACKAGE_NAME" | python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.stdin.read().strip(),safe=""))')
-          EDIT_JSON=$(curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Length: 0" "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/$PKG/edits" || true)
-          EDIT_ID=$(echo "$EDIT_JSON" | python3 -c 'import json,sys;d=json.load(sys.stdin);print(d.get("id",""))' 2>/dev/null || true)
-          if [ -z "$EDIT_ID" ]; then
-            echo "Could not create edit (new app or missing permission) — treating as first release"
+          rm -f "$SA_JSON"
+          DESCRIPTION="docs/store/$VERSION_NAME/en-US/description.txt"
+          EDITS="https://androidpublisher.googleapis.com/androidpublisher/v3/applications/$PKG/edits"
+          if ! EDIT_ID=$(curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Length: 0" "$EDITS" |
+            jq -ers 'select(length == 1) | .[0].id | strings | select(test("^[A-Za-z0-9_-]+$"))'); then
+            if [ -f "$DESCRIPTION" ]; then
+              echo "::error::Could not create a Google Play edit for $DESCRIPTION"
+              exit 1
+            fi
+            echo "::warning::Could not create a Play edit. Routing to internal testing."
             echo "track=internal" >> "$GITHUB_OUTPUT"
             echo "status=completed" >> "$GITHUB_OUTPUT"
             echo "is_first_release=true" >> "$GITHUB_OUTPUT"
-            rm -f "$SA_JSON"
             exit 0
           fi
-          TRACK_JSON=$(curl -fsS -H "Authorization: Bearer $TOKEN" "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/$PKG/edits/$EDIT_ID/tracks/production" || echo '{}')
-          HAS_RELEASE=$(echo "$TRACK_JSON" | python3 -c 'import json,sys;d=json.load(sys.stdin);print("yes" if d.get("releases") else "no")' 2>/dev/null || echo "no")
-          rm -f "$SA_JSON"
-          EDIT_URL="https://androidpublisher.googleapis.com/androidpublisher/v3/applications/$PKG/edits/$EDIT_ID"
-          DESCRIPTION="docs/store/$VERSION_NAME/en-US/description.txt"
+          EDIT_URL="$EDITS/$EDIT_ID"
+          if ! HAS_RELEASE=$(curl -fsS -H "Authorization: Bearer $TOKEN" "$EDIT_URL/tracks/production" |
+            jq -ers '
+              select(length == 1) | .[0] | select(.track == "production") |
+              if has("releases") then .releases else [] end |
+              arrays | select(all(type == "object")) |
+              if length > 0 then "yes" else "no" end
+            '); then
+            if [ -f "$DESCRIPTION" ]; then
+              echo "::error::Could not verify the Google Play production track for $DESCRIPTION"
+              exit 1
+            fi
+            HAS_RELEASE=no
+          fi
           if [ "$HAS_RELEASE" = "yes" ] && [ -f "$DESCRIPTION" ]; then
             # Submit the description and bundle in one edit. Only the upload action commits it.
             if ! grep -Fxq "versionName=$VERSION_NAME" versions.properties; then

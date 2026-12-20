@@ -43,19 +43,20 @@ class StoreDescriptionTest < Minitest::Test
     track = steps.find { |step| step["id"] == "play_track" }
     upload = steps.find { |step| step["uses"].to_s.start_with?("r0adkll/upload-google-play@") }
     assert_equal "${{ steps.play_track.outputs.edit_id }}", upload["with"]["existingEditId"]
+    assert_includes track["if"], "!inputs.skip_play_store"
     assert_equal track["if"], upload["if"]
     assert_equal "${{ needs.resolve-tag.outputs.version }}", track["env"]["VERSION_NAME"]
     script = track["run"]
     # Exercise the real step after OAuth, with a fake Play edit and no credentials.
-    @script = <<~'BASH' + script[script.index("EDIT_JSON=")..]
+    @script = <<~'BASH' + script[script.index("PKG=")..]
       set -eo pipefail
-      PKG=test.app TOKEN=test SA_JSON=unused
+      PACKAGE_NAME=test.app TOKEN=test SA_JSON=unused
       curl() {
         case "${!#}" in
-          */edits) echo '{"id":"42"}' ;;
-          */edits/42/tracks/production) echo "$TRACK" ;;
+          */edits) echo "$EDIT"; [[ "$FAIL" != edit ]] ;;
+          */edits/42/tracks/production) echo "$TRACK"; [[ "$FAIL" != track ]] ;;
           */edits/42/listings/en-US)
-            [[ "$*" == *"PATCH"* && "$REJECT" != yes ]] || return 22
+            [[ "$*" == *"PATCH"* && "$FAIL" != patch ]] || return 22
             cat > payload.json
             ;;
           */edits/42) [[ "$*" == *DELETE* ]] ;;
@@ -64,21 +65,30 @@ class StoreDescriptionTest < Minitest::Test
       }
     BASH
     assert_includes play("0.9.3"), "track=production"
-    assert_includes play("0.9.2", track: "{}"), "track=internal"
+    assert_includes play("0.9.3", fail: "edit"), "track=internal"
+    assert_includes play("0.9.2", track: '{"track":"production"}'), "track=internal"
+    assert_includes play("0.9.2", track: '{"track":"production","releases":[]}'), "track=internal"
+    [{fail: "edit"}, {fail: "track"}, {edit: '{"id":null}'}, {track: "invalid"},
+     {track: "{}"}, {track: '{"track":"production","releases":false}'}].each do |failure|
+      out = play("0.9.2", success: false, **failure)
+      assert_includes out, "::error::"
+      refute_includes out, "track=internal"
+    end
     refute File.exist?(File.join(@root, "payload.json"))
-    assert_includes play("0.9.2", android: "0.9.1"), "::error::"
-    assert_includes play("0.9.2", reject: true), "::error::"
+    assert_includes play("0.9.2", android: "0.9.1", success: false), "::error::"
+    assert_includes play("0.9.2", fail: "patch", success: false), "::error::"
     assert_includes play("0.9.2"), "edit_id=42"
     assert_equal({"fullDescription" => DESCRIPTION}, JSON.parse(File.read(File.join(@root, "payload.json"))))
   end
 
-  def play(version, android: version, track: '{"releases":[{}]}', reject: false)
+  def play(version, android: version, edit: '{"id":"42"}', fail: nil, success: true,
+           track: '{"track":"production","releases":[{"status":"completed"}]}')
     File.write(File.join(@root, "versions.properties"), "versionName=#{android}\n")
     output = File.join(@root, "output")
     File.write(output, "")
-    env = {"TRACK" => track, "REJECT" => reject ? "yes" : "no", "GITHUB_OUTPUT" => output, "VERSION_NAME" => version}
+    env = {"TRACK" => track, "EDIT" => edit, "FAIL" => fail, "GITHUB_OUTPUT" => output, "VERSION_NAME" => version}
     out, status = Open3.capture2e(env, "bash", "-c", @script, chdir: @root)
-    assert_equal !reject && version == android, status.success?, out
+    assert_equal success, status.success?, out
     out + File.read(output)
   end
 end
