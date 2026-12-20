@@ -62,7 +62,7 @@ import kotlin.time.Instant
  *    (wallet just created) → run through PickIdentity; cancel/failure handled.
  *  - SignInWithApple: anonymous guest links the identity (keeps progress);
  *    identity-on-another-account signs in and skips onboarding; a dismissed
- *    sheet is a quiet no-op; a native failure surfaces OAuthFailed.
+ *    sheet clears the pending request. A native failure surfaces AppleFailed.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class OnboardingViewModelTest : CoroutineTest() {
@@ -688,6 +688,19 @@ class OnboardingViewModelTest : CoroutineTest() {
         assertNull(vm.state.oauthInFlight)
         assertNull(vm.state.authError)
         assertEquals(OnboardingStep.Welcome, vm.state.step)
+    }
+
+    @Test
+    fun appleSignIn_failedExchange_doesNotSuggestChangingAppleSettings() = runUnitTest {
+        val vm = newVm(
+            auth = FakeAuthRepository(appleSignInOutcome = SignInOutcome.Unknown(RuntimeException("exchange failed"))),
+            appleCoordinator = FakeAppleSignInCoordinator(credential = sampleAppleCredential),
+        )
+        vm.takeAction(OnboardingAction.SignInWithApple)
+        runCurrent()
+
+        assertEquals(OnboardingAuthError.OAuthFailed, vm.state.authError)
+        assertNull(vm.state.oauthInFlight)
     }
 
     @Test

@@ -129,7 +129,7 @@ Two variants, both must pass:
 3. Cancel the Apple sheet and immediately tap the Apple button again. Repeat with Google.
 
 **Expected:** Cancel returns to Welcome without an error. The second tap opens the sheet again.
-- If Apple fails, Welcome offers another attempt and keeps the guest and email options available. No system error codes appear.
+- With VoiceOver on, find and activate the Apple button by name. On a phone signed out of its Apple Account, close the system prompt. Check that Welcome points to Settings and the button reopens the prompt. Guest and email options stay available.
 - If the connection drops during account exchange, check for a connection error. Reconnect and try again.
 
 ---

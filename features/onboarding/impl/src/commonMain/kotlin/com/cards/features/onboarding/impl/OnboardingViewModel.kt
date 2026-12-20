@@ -284,9 +284,7 @@ class OnboardingViewModel(
             SignInOutcome.InvalidCredentials,
             is SignInOutcome.EmailNotConfirmed,
             is SignInOutcome.Unknown,
-            -> resetSignIn(
-                if (provider == OAuthProvider.Apple) OnboardingAuthError.AppleFailed else OnboardingAuthError.OAuthFailed,
-            )
+            -> resetSignIn(OnboardingAuthError.OAuthFailed)
         }
     }
 
@@ -378,7 +376,7 @@ class OnboardingViewModel(
                 is LinkIdentityOutcome.NetworkError -> resetSignIn(OnboardingAuthError.OAuthNetworkError)
                 LinkIdentityOutcome.NotSignedIn,
                 is LinkIdentityOutcome.Unknown,
-                -> resetSignIn(OnboardingAuthError.AppleFailed)
+                -> resetSignIn(OnboardingAuthError.OAuthFailed)
             }
         } else {
             signInApple(credential)

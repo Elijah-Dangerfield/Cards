@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.UIKitInteropProperties
 import androidx.compose.ui.viewinterop.UIKitView
 import com.dangerfield.cards.libraries.ui.nativeviews.LocalNativeViewFactory
 import com.dangerfield.cards.libraries.ui.nativeviews.NativeAppleSignInButtonKind
@@ -49,6 +50,7 @@ actual fun AppleSignInButton(
 
     UIKitView(
         modifier = modifier.defaultMinSize(minHeight = 50.dp),
+        properties = UIKitInteropProperties(isNativeAccessibilityEnabled = true),
         factory = {
             val view = factory.createAppleSignInButton(
                 kind = kind.toNativeKind(),

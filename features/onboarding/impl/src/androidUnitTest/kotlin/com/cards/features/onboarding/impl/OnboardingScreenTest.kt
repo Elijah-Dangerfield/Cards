@@ -52,7 +52,7 @@ class OnboardingScreenTest {
             }
         }
         waitForIdle()
-        onNodeWithText("Couldn't sign in with Apple", substring = true).assertIsDisplayed()
+        onNodeWithText("Check your Apple Account in Settings", substring = true).assertIsDisplayed()
         onNodeWithText("Continue with Apple").assertIsDisplayed().performClick()
         assertEquals(OnboardingAction.SignInWithApple, actions.single())
     }

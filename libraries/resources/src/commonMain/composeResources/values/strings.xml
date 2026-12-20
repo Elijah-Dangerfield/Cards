@@ -245,7 +245,7 @@
     <!-- Onboarding - inline error states surfaced by the VM (sealed OnboardingAuthError + OnboardingSaveError → resource). -->
     <string name="onboarding_auth_error_oauth_provider_not_enabled">That sign-in option isn't available yet.</string>
     <string name="onboarding_auth_error_oauth_network">Couldn't reach the server. Check your connection.</string>
-    <string name="onboarding_auth_error_apple_failed">Couldn't sign in with Apple. Tap the Apple button to try again.</string>
+    <string name="onboarding_auth_error_apple_failed">Couldn't sign in with Apple. Check your Apple Account in Settings, then try again.</string>
     <string name="onboarding_auth_error_oauth_failed">Sign in failed. Please try again.</string>
     <string name="onboarding_save_error_display_name_taken">That name is taken. Try another.</string>
     <string name="onboarding_save_error_invalid_display_name">Try a different name. Letters and numbers only.</string>
