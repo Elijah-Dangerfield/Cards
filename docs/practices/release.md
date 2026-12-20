@@ -69,12 +69,17 @@ claims that are true for every release.
 
 ### Write the "What's New" before you merge
 
-Both store listings come from `docs/release-notes/<version>.md`, where the version is the one on
+Both stores take their release notes from `docs/release-notes/<version>.md`, where the version is the one on
 the release PR. Write that file and commit it to `main` before you merge the PR, and Play and the
 App Store both show exactly what is in it. Format, limits and the house voice are in
 [`../release-notes/README.md`](../release-notes/README.md).
 
-Without the file, the lanes fall back to the GitHub release body with the markdown, commit links,
+To change the full description in both stores, add plain text to
+`docs/store/<version>/en-US/description.txt`. The release uses that file only for the
+matching version. Leave it out to keep the existing descriptions. If the release PR
+changes versions, move both files to match before merging.
+
+Without release notes, the lanes fall back to the GitHub release body with the markdown, commit links,
 shas, ticket ids and `feat:`/`fix:` prefixes stripped out
 ([release_notes.py](../../.github/scripts/release_notes.py)). That is a safety net: it keeps the
 listing readable, but it is still commit subjects in commit voice, and a dull "What's New" is the
