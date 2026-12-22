@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.3](https://github.com/Elijah-Dangerfield/Cards/compare/v0.9.2...v0.9.3) (2026-12-22)
+
+
+### Bug Fixes
+
+* **room:** show the full ALL-IN label on your own seat ([7dd3833](https://github.com/Elijah-Dangerfield/Cards/commit/7dd38339aa02667f083ea3c376638b2a07a7c667))
+
 ## [0.9.2](https://github.com/Elijah-Dangerfield/Cards/compare/v0.9.1...v0.9.2) (2026-12-20)
 
 
