@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.runtime.remember
@@ -429,6 +430,7 @@ private fun ActionPill(
 ) {
     Box(
         modifier = modifier
+            .wrapContentWidth(unbounded = true)
             .cutout(
                 ringColor = cutoutColor,
                 fillColor = if (gold) AppTheme.colors.poker.chipGold.color else AppTheme.colors.surfaceHigh.color,
