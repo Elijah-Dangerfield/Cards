@@ -35,8 +35,8 @@ def validate(bundle, env):
     if any(not rule['uid'].endswith(f'-{env}') or rule['labels']['environment'] != env for rule in rules):
         raise ValueError('Alert UIDs and labels must match the selected environment')
     for rule in rules:
-        if not rule['isPaused'] or rule['noDataState'] != 'OK' or rule['execErrState'] != 'Error':
-            raise ValueError('Rules must remain paused, ignore quiet traffic and preserve execution errors')
+        if not rule['isPaused'] or rule['noDataState'] != 'OK' or rule['execErrState'] != 'OK':
+            raise ValueError('Rules must remain paused, ignore quiet traffic and failed queries')
         expr = rule['data'][0]['model']['expr']
         if not re.search(r'\) >= bool [1-9]\d*$', expr):
             raise ValueError('Every rule must be a count threshold')

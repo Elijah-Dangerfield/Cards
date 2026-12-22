@@ -58,17 +58,28 @@ row 1 is all green, close the tab.**
 
 Core rules are labelled `severity: critical|warning`. A1 ledger drift ≠ 0 (hourly, critical) ·
 A2 Fly prod down (5m, critical) · A3 Supabase down (10m, critical) · A4 ≥3 installs reporting
-`net.backend_unreachable` in 15m (critical) · A5 purchase success rate low (critical) · A6 any
-OOM kill (critical) · A7 server silent 60m (warning, **live since launch 2026-07-24**) ·
+`net.backend_unreachable` in 15m (critical) · A5 any failed purchase in the last day (critical) · A6 any
+OOM kill (critical) · A7 server silent 60m (warning, **paused 2026-12-22**: it asks whether any
+app is reporting, and Opson always is, so it could never fire) ·
 A8 store dropped chip-pack SKUs in prod (hourly, warning). Root policy repeats at most every 24h.
 
-Standing tables adds five warning rules per environment for client operations, creation, share handlers, joins and materialization. They require minimum traffic, treat quiet periods as OK and preserve query errors. [Templates, thresholds and coverage limits](../../config/observability/standing-tables/README.md) live with the dashboard source; rendered rules start paused and activation is separate.
+Standing tables adds five warning rules per environment for client operations, creation, share handlers, joins and materialization. They require minimum traffic, treat quiet periods and failed queries as OK. The dev five are paused in Grafana since 2026-12-22. [Templates, thresholds and coverage limits](../../config/observability/standing-tables/README.md) live with the dashboard source; rendered rules start paused and activation is separate.
 
 **A8 covers the blind spot A5 structurally cannot see (ENG-43, CARDS-8V).** A5 divides purchase
 completions by attempts, so a store that recognizes none of our SKUs produces zero visible packs,
 zero attempts, and a permanently green A5 while the shop sells nothing. A8 fires on the
 `shop.catalog_skus_dropped` event instead. It is a warning rather than critical on purpose: the fix
 lives in App Store Connect / Play Console during business hours, so paging overnight buys nothing.
+
+**Changed 2026-12-22.** A5 looked back 7 days, so one failed purchase stayed lit for a week. It now looks
+back 1 day. A8 keeps its 7 days on purpose, as its own note says. Every rule here has the label
+`app=downcard`. Two outside checks in Grafana Synthetic Monitoring, `wake-downcard-server` (every 5
+minutes) and `wake-downcard-signin` (every 10), call prod from three places. No rule reads them yet.
+
+**Planned, not live:** only rules labelled `wake=phone` will reach the phone, and `severity=critical`
+will be email. Grafana refused the routing change on 2026-12-22, so the routing below still applies and
+A1 to A6 still page. The files are in the Opson repo, `ops/grafana/alerts/`, because both apps share one
+Grafana.
 
 **Routing (live 2026-07-24):** the notification policy routes `severity=critical` → contact point
 `downcard-critical` (email + IRM mobile push); everything else (warnings, e.g. A7) → `owner-email`

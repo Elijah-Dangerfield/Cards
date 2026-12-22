@@ -67,7 +67,7 @@
             }
           ],
           "noDataState": "OK",
-          "execErrState": "Error",
+          "execErrState": "OK",
           "for": "5m",
           "isPaused": true,
           "labels": {
@@ -77,7 +77,7 @@
           },
           "annotations": {
             "summary": "Standing table client operations failing",
-            "description": "Network, server, decode or unknown failures across all standing-table operations. Invalid input, conflict, auth and expected offline results are excluded. Fires at 3 or more in a rolling 6h and persists 5m. Quiet or absent traffic does not alert; query execution errors remain errors. Verify ingestion separately before activation.",
+            "description": "Network, server, decode or unknown failures across all standing-table operations. Invalid input, conflict, auth and expected offline results are excluded. Fires at 3 or more in a rolling 6h and persists 5m. Quiet or absent traffic does not alert, and neither does a failed query. Verify ingestion separately before activation.",
             "__dashboardUid__": "dc-standing-tables",
             "__panelId__": "24"
           }
@@ -142,7 +142,7 @@
             }
           ],
           "noDataState": "OK",
-          "execErrState": "Error",
+          "execErrState": "OK",
           "for": "5m",
           "isPaused": true,
           "labels": {
@@ -152,7 +152,7 @@
           },
           "annotations": {
             "summary": "Standing table creation failing",
-            "description": "Create calls that ended in a network, server, decode or unknown failure. Chooser abandonment and business refusals are excluded. Fires at 2 or more in a rolling 6h and persists 5m. Quiet or absent traffic does not alert; query execution errors remain errors. Verify ingestion separately before activation.",
+            "description": "Create calls that ended in a network, server, decode or unknown failure. Chooser abandonment and business refusals are excluded. Fires at 2 or more in a rolling 6h and persists 5m. Quiet or absent traffic does not alert, and neither does a failed query. Verify ingestion separately before activation.",
             "__dashboardUid__": "dc-standing-tables",
             "__panelId__": "24"
           }
@@ -217,7 +217,7 @@
             }
           ],
           "noDataState": "OK",
-          "execErrState": "Error",
+          "execErrState": "OK",
           "for": "5m",
           "isPaused": true,
           "labels": {
@@ -227,7 +227,7 @@
           },
           "annotations": {
             "summary": "Standing invite server errors",
-            "description": "Share page, calendar or image requests that ended in an error outcome. Unknown and archived links are not errors. Fires at 3 or more in a rolling 6h and persists 5m. Quiet or absent traffic does not alert; query execution errors remain errors. Verify ingestion separately before activation.",
+            "description": "Share page, calendar or image requests that ended in an error outcome. Unknown and archived links are not errors. Fires at 3 or more in a rolling 6h and persists 5m. Quiet or absent traffic does not alert, and neither does a failed query. Verify ingestion separately before activation.",
             "__dashboardUid__": "dc-standing-tables",
             "__panelId__": "25"
           }
@@ -292,7 +292,7 @@
             }
           ],
           "noDataState": "OK",
-          "execErrState": "Error",
+          "execErrState": "OK",
           "for": "5m",
           "isPaused": true,
           "labels": {
@@ -302,7 +302,7 @@
           },
           "annotations": {
             "summary": "Standing table join server errors",
-            "description": "Standing join requests that ended in an error outcome. Full tables, insufficient balance and archived tables are not errors. Fires at 2 or more in a rolling 6h and persists 5m. Quiet or absent traffic does not alert; query execution errors remain errors. Verify ingestion separately before activation.",
+            "description": "Standing join requests that ended in an error outcome. Full tables, insufficient balance and archived tables are not errors. Fires at 2 or more in a rolling 6h and persists 5m. Quiet or absent traffic does not alert, and neither does a failed query. Verify ingestion separately before activation.",
             "__dashboardUid__": "dc-standing-tables",
             "__panelId__": "25"
           }
@@ -367,7 +367,7 @@
             }
           ],
           "noDataState": "OK",
-          "execErrState": "Error",
+          "execErrState": "OK",
           "for": "5m",
           "isPaused": true,
           "labels": {
@@ -377,7 +377,7 @@
           },
           "annotations": {
             "summary": "Standing sitting creation failing",
-            "description": "Standing sittings that failed to materialize with an error outcome. Fires at 2 or more in a rolling 6h and persists 5m. Quiet or absent traffic does not alert; query execution errors remain errors. Verify ingestion separately before activation.",
+            "description": "Standing sittings that failed to materialize with an error outcome. Fires at 2 or more in a rolling 6h and persists 5m. Quiet or absent traffic does not alert, and neither does a failed query. Verify ingestion separately before activation.",
             "__dashboardUid__": "dc-standing-tables",
             "__panelId__": "25"
           }

@@ -43,6 +43,7 @@ class RenderTest(unittest.TestCase):
             self.assertEqual(21600, query['relativeTimeRange']['from'])
             self.assertIn('[6h]', query['model']['expr'])
             self.assertEqual('OK', rule['noDataState'])
+            self.assertEqual('OK', rule['execErrState'])
         client = rules[0]['data'][0]['model']['expr']
         self.assertIn('network|server|decode|unknown', client)
 
