@@ -56,12 +56,12 @@ row 1 is all green, close the tab.**
 
 ## Alerts (folder Downcard — Engineering)
 
-Core rules are labelled `severity: critical|warning`. A1 ledger drift ≠ 0 (hourly, critical) ·
-A2 Fly prod down (5m, critical) · A3 Supabase down (10m, critical) · A4 ≥3 installs reporting
-`net.backend_unreachable` in 15m (critical) · A5 any failed purchase in the last day (critical) · A6 any
-OOM kill (critical) · A7 server silent 60m (warning, **paused 2026-12-22**: it asks whether any
+Every rule is labelled `severity: warning` since 2026-12-22, so all of them email and none rings the phone. A1 ledger drift ≠ 0 (hourly) ·
+A2 Fly prod down (5m) · A3 Supabase down (10m) · A4 ≥3 installs reporting
+`net.backend_unreachable` in 15m · A5 any failed purchase in the last day · A6 any
+OOM kill · A7 server silent 60m (**paused 2026-12-22**: it asks whether any
 app is reporting, and Opson always is, so it could never fire) ·
-A8 store dropped chip-pack SKUs in prod (hourly, warning). Root policy repeats at most every 24h.
+A8 store dropped chip-pack SKUs in prod (hourly). Root policy repeats at most every 24h.
 
 Standing tables adds five warning rules per environment for client operations, creation, share handlers, joins and materialization. They require minimum traffic, treat quiet periods and failed queries as OK. The dev five are paused in Grafana since 2026-12-22. [Templates, thresholds and coverage limits](../../config/observability/standing-tables/README.md) live with the dashboard source; rendered rules start paused and activation is separate.
 
@@ -74,23 +74,23 @@ lives in App Store Connect / Play Console during business hours, so paging overn
 **Changed 2026-12-22.** A5 looked back 7 days, so one failed purchase stayed lit for a week. It now looks
 back 1 day. A8 keeps its 7 days on purpose, as its own note says. Every rule here has the label
 `app=downcard`. Two outside checks in Grafana Synthetic Monitoring, `wake-downcard-server` (every 5
-minutes) and `wake-downcard-signin` (every 10), call prod from three places. No rule reads them yet.
+minutes) and `wake-downcard-signin` (every 10), call prod from three places.
 
-**Planned, not live:** only rules labelled `wake=phone` will reach the phone, and `severity=critical`
-will be email. Grafana refused the routing change on 2026-12-22, so the routing below still applies and
-A1 to A6 still page. The files are in the Opson repo, `ops/grafana/alerts/`, because both apps share one
+**What will ring the phone.** Three shared rules cover Downcard: app is down for everyone, nobody can sign in,
+and chips are wrong or not saving. They only email for now. The owner turns them on by having them set to
+`severity: critical`. They live in the Opson repo, `ops/grafana/alerts/wake.json`, because both apps share one
 Grafana.
 
-**Routing (live 2026-07-24):** the notification policy routes `severity=critical` → contact point
-`downcard-critical` (email + IRM mobile push); everything else (warnings, e.g. A7) → `owner-email`
-(email only). `downcard-critical`'s `oncall` receiver posts to the IRM `grafana_alerting`
-integration "Downcard Critical" → escalation chain "Notify Elijah" → the owner's phone. So A1–A6
-reach phone + email; A7 emails only. Contact points + policy were written with `X-Disable-Provenance`
-so they stay UI-editable. Crash emails: enable Sentry's own new-issue alert (Sentry-side, not Grafana).
+**Routing (live 2026-07-24):** the notification policy sends `app=opson` to `owner-email`, then
+`severity=critical` to `downcard-critical` (email + IRM mobile push), and everything else to
+`owner-email` (email only). `downcard-critical`'s `oncall` receiver posts to the IRM `grafana_alerting`
+integration "Downcard Critical" → escalation chain "Notify Elijah" → the owner's phone. Contact points +
+policy were written with `X-Disable-Provenance` so they stay UI-editable. Crash emails: enable Sentry's
+own new-issue alert (Sentry-side, not Grafana).
 
-**Known false-alarm class:** A2/A3 use `no_data = Alerting`, so a dead metrics scrape (expired
-Supabase key, Fly metrics hiccup) pages you even when prod is fine. Better a false page than a
-missed outage, but check the datasource is actually scraping before assuming prod is down.
+**Missing data stays quiet.** A2/A3 used to fire when their numbers went missing (an expired Supabase
+key, a Fly metrics hiccup). Since 2026-12-22 they don't, because the outside check notices a dead server
+or database without those numbers.
 
 ## Admin-surface probes (ENG-41)
 
