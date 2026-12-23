@@ -284,8 +284,8 @@ jobs:
           fi
 
       - name: Render release notes for Play
-        # Same script, same arguments as the iOS lane's "Render release notes
-        # for the stores" step, so both listings show identical copy. It
+        # Same script as the iOS lane's "Render release notes for the stores"
+        # step, so both listings share copy unless iOS has its own note. It
         # prefers docs/release-notes/<version>.md and sanitises the GitHub
         # release body when there isn't one. Piping the body in raw is what
         # put `## [0.6.0](https://github.com/...)` on the App Store (ENG-86).
@@ -663,8 +663,9 @@ jobs:
       - name: Render release notes for the stores
         # Feeds both the TestFlight changelog and the App Store "What's New"
         # (the Fastfile hands one string to upload_to_testflight and deliver).
-        # Same script and arguments as the Android lane's "Render release notes
-        # for Play", so the two listings can't drift apart.
+        # Same script as the Android lane, with `--store apple`: it uses
+        # <version>.ios.md when there is one and fails on Android or Google Play
+        # mentions, which App Review rejects (0.9.3).
         id: notes
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -674,6 +675,7 @@ jobs:
           python3 .github/scripts/release_notes.py \
             --version "${{ needs.resolve-tag.outputs.version }}" \
             --body-file /tmp/release-body.md \
+            --store apple \
             > /tmp/release-notes.txt
           echo "Store release notes:"
           cat /tmp/release-notes.txt

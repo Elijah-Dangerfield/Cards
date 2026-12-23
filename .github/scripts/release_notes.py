@@ -22,12 +22,14 @@ Two sources, in order:
      commits a player would care about, so it guesses from the conventional-
      commit scope and drops what reads as plumbing.
 
-Both lanes call this with the same arguments, so Play and the App Store show
-identical copy. The 500-character budget is Play's per-locale limit, which is
-the smaller of the two, so one budget keeps them in step.
+Play and the App Store show the same copy unless docs/release-notes/<version>.ios.md
+exists, which `--store apple` prefers. Apple rejects "What's New" text that names
+another platform (guideline 2.3.10, 0.9.3), so `--store apple` drops such lines
+from the release body and refuses a hand-written note that has them. The
+500-character budget is Play's per-locale limit, the smaller of the two.
 
-Writes the notes to stdout, warnings to stderr. Exits non-zero only on bad
-usage: a release must never fail because the notes came out thin.
+Writes the notes to stdout, warnings to stderr. Exits non-zero only on bad usage
+or an App Store note that names another platform. Thin notes never fail a release.
 
     gh release view v0.6.0 --json body -q .body \\
       | python3 .github/scripts/release_notes.py --version 0.6.0
@@ -80,6 +82,9 @@ INTERNAL_TERMS = re.compile(
     r")\b",
     re.IGNORECASE,
 )
+
+# Case-sensitive on "Play": "Play against bots" is ours, "Play Store" is not.
+OTHER_PLATFORMS = re.compile(r"(?i:\bandroid\b|\bgoogle\b|\bplay ?store\b)|\bPlay Console\b")
 
 HEADING = re.compile(r"^#{1,6}\s")
 BULLET = re.compile(r"^\s*[*+-]\s+")
@@ -213,6 +218,13 @@ def fit(lines: list[str], max_chars: int) -> tuple[str, int]:
     return "\n".join(kept).strip(), 0
 
 
+def authored_path(notes_dir: Path, version: str, store: str) -> Path:
+    apple_only = notes_dir / f"{version}.ios.md"
+    if store == "apple" and apple_only.is_file():
+        return apple_only
+    return notes_dir / f"{version}.md"
+
+
 def warn(message: str) -> None:
     print(f"::warning::{message}", file=sys.stderr)
 
@@ -235,11 +247,19 @@ def main() -> int:
         default=PLAY_MAX_CHARS,
         help="Character budget, Play's per-locale limit (default: %(default)s).",
     )
+    parser.add_argument("--store", choices=("play", "apple"), default="play")
     args = parser.parse_args()
 
-    authored = Path(args.notes_dir) / f"{args.version}.md"
+    authored = authored_path(Path(args.notes_dir), args.version, args.store)
     if authored.is_file():
         lines = read_authored(authored)
+        if args.store == "apple" and OTHER_PLATFORMS.search("\n".join(lines)):
+            print(
+                f"::error::{authored} names another platform, which App Review rejects "
+                f"(2.3.10). Put the App Store wording in {args.version}.ios.md.",
+                file=sys.stderr,
+            )
+            return 1
         if lines:
             notes, dropped = fit(lines, args.max_chars)
             if dropped:
@@ -271,6 +291,8 @@ def main() -> int:
         return 0
 
     items = sanitise_body(body)
+    if args.store == "apple":
+        items = [item for item in items if not OTHER_PLATFORMS.search(item)]
     if not items:
         print(NOTHING_USER_FACING)
         return 0

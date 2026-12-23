@@ -50,7 +50,14 @@ BODY_060 = """## [0.6.0](https://github.com/Elijah-Dangerfield/Cards/compare/v0.
 """
 
 
-def render(version: str, body: str, notes_dir: str, max_chars: int = 500) -> str:
+def render(
+    version: str,
+    body: str,
+    notes_dir: str,
+    max_chars: int = 500,
+    store: str = "play",
+    expected_exit: int = 0,
+) -> str:
     """Runs the script end to end the way the workflow does."""
     with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False) as handle:
         handle.write(body)
@@ -66,11 +73,13 @@ def render(version: str, body: str, notes_dir: str, max_chars: int = 500) -> str
         notes_dir,
         "--max-chars",
         str(max_chars),
+        "--store",
+        store,
     ]
     out = io.StringIO()
     try:
         with redirect_stdout(out), redirect_stderr(io.StringIO()):
-            assert rn.main() == 0
+            assert rn.main() == expected_exit
     finally:
         sys.argv = argv
         os.unlink(body_path)
@@ -232,8 +241,51 @@ class BothLanesAgree(unittest.TestCase):
     def test_same_arguments_give_the_same_copy(self) -> None:
         directory = tempfile.mkdtemp()
         play = render("0.6.0", BODY_060, directory)
-        app_store = render("0.6.0", BODY_060, directory)
+        app_store = render("0.6.0", BODY_060, directory, store="apple")
         self.assertEqual(play, app_store)
+
+
+class AppStoreNotes(unittest.TestCase):
+    ANDROID_NOTE = "Sign-in is clearer. On Android, we fixed a Google Play crash.\n"
+
+    def notes_dir(self, **files: str) -> str:
+        directory = tempfile.mkdtemp()
+        for suffix, text in files.items():
+            name = "1.0.0.ios.md" if suffix == "ios" else "1.0.0.md"
+            Path(directory, name).write_text(text, encoding="utf-8")
+        return directory
+
+    def test_a_note_naming_another_platform_is_refused_for_apple_only(self) -> None:
+        directory = self.notes_dir(shared=self.ANDROID_NOTE)
+        self.assertEqual("", render("1.0.0", "", directory, store="apple", expected_exit=1))
+        self.assertIn("On Android", render("1.0.0", "", directory))
+
+    def test_the_ios_note_wins_for_apple_and_play_ignores_it(self) -> None:
+        directory = self.notes_dir(shared=self.ANDROID_NOTE, ios="Sign-in is clearer.\n")
+        self.assertEqual("Sign-in is clearer.", render("1.0.0", "", directory, store="apple"))
+        self.assertIn("On Android", render("1.0.0", "", directory))
+
+    def test_an_ios_note_is_checked_too(self) -> None:
+        directory = self.notes_dir(ios="Now matches the Play Store version.\n")
+        render("1.0.0", "", directory, store="apple", expected_exit=1)
+
+    def test_ordinary_poker_copy_is_allowed(self) -> None:
+        directory = self.notes_dir(shared="Play against bots, then store your chips.\n")
+        self.assertIn("Play against bots", render("1.0.0", "", directory, store="apple"))
+
+    def test_the_release_body_fallback_drops_the_line(self) -> None:
+        body = "* **shop:** fix the Android purchase crash\n* **play:** deal faster\n"
+        self.assertEqual("- Deal faster.", render("1.0.0", body, tempfile.mkdtemp(), store="apple"))
+
+    def test_the_version_about_to_ship_passes(self) -> None:
+        root = Path(__file__).resolve().parents[2]
+        version = next(
+            line.split("=", 1)[1].split("#")[0].strip()
+            for line in (root / "versions.properties").read_text(encoding="utf-8").splitlines()
+            if line.startswith("versionName=")
+        )
+        notes = render(version, "", str(root / "docs/release-notes"), store="apple")
+        self.assertTrue(notes)
 
 
 if __name__ == "__main__":
